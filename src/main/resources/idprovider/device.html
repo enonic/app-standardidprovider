@@ -95,10 +95,6 @@
                                 <dt>{{t.audience}}</dt>
                                 <dd>{{audience}}</dd>
                                 {{/hasAudience}}
-                                {{#scope}}
-                                <dt><code>{{id}}</code></dt>
-                                <dd>{{#roles}}{{roles}}{{/roles}}{{^roles}}&ndash;{{/roles}}</dd>
-                                {{/scope}}
                             </dl>
                         </details>
                         <p class="device-text device-warning">{{#codeFlow}}{{t.warningCode}}{{/codeFlow}}{{^codeFlow}}{{t.warning}}{{/codeFlow}}</p>
