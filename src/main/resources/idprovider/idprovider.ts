@@ -279,18 +279,15 @@ function generateDevicePage(req: Request, context: OAuthConsent) {
     const config = getConfig(req);
     const messages = config.messages as Record<string, string>;
     const phrase = (key: string) => messages[key] || key;
-    // What a scope means to a user: a phrase "scope.<id>" when one exists, else the title and
-    // description its id provider gave it, else the id.
-    const scope = (context.scope || []).map((s) => {
-        const worded = messages[`scope.${s.id}`];
-        return {
-            id: s.id,
-            title: worded || s.title || s.id,
-            description: worded ? undefined : s.description,
-            roles: (s.roles || []).join(', '),
-            required: s.required
-        };
-    });
+    // What a scope means to a user is for whoever defines it to say: XP hands its title and
+    // description in the user's language, from the phrases of XP or of the scope's application.
+    const scope = (context.scope || []).map((s) => ({
+        id: s.id,
+        title: s.title || s.id,
+        description: s.description,
+        roles: (s.roles || []).join(', '),
+        required: s.required
+    }));
     const { client } = context;
     // A required scope is granted with the request; only the others are the user's to drop.
     const required = scope.filter((s) => s.required);
