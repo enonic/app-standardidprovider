@@ -170,6 +170,8 @@ interface OAuthConsentScope {
     title: string;
     description?: string;
     required: boolean;
+    // A login of this client the user has already holds the scope. Absent on an XP that does not tell.
+    granted?: boolean;
 }
 
 interface OAuthConsentClient {
@@ -284,8 +286,16 @@ function generateDevicePage(req: Request, context: OAuthConsent) {
         id: s.id,
         title: s.title || s.id,
         description: s.description,
-        required: s.required
+        required: s.required,
+        granted: s.granted === true,
+        grantedLabel:
+            s.granted === true
+                ? phrase('page.device.alreadyGranted')
+                : undefined
     }));
+    // A client that comes back for more: the page says so, and marks what it already has.
+    const requestsAdditional =
+        scope.some((s) => s.granted) && scope.some((s) => !s.granted);
     const { client } = context;
     // A required scope is granted with the request; only the others are the user's to drop.
     const required = scope.filter((s) => s.required);
@@ -317,6 +327,7 @@ function generateDevicePage(req: Request, context: OAuthConsent) {
         optional,
         hasRequired: required.length > 0,
         hasOptional: optional.length > 0,
+        requestsAdditional,
         keepOne,
         audience: (context.audience || []).join(', '),
         hasAudience: (context.audience || []).length > 0,
@@ -340,6 +351,7 @@ function generateDevicePage(req: Request, context: OAuthConsent) {
             selectWhat: phrase('page.device.selectWhat'),
             canAccess: phrase('page.device.canAccess'),
             canAlsoAccess: phrase('page.device.canAlsoAccess'),
+            requestsAdditional: phrase('page.device.requestsAdditional'),
             details: phrase('page.device.details'),
             audience: phrase('page.device.audience'),
             warning: phrase('page.device.warning'),
