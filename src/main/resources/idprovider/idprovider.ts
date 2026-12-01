@@ -169,7 +169,6 @@ interface OAuthConsentScope {
     id: string;
     title: string;
     description?: string;
-    roles: string[];
     required: boolean;
 }
 
@@ -285,7 +284,6 @@ function generateDevicePage(req: Request, context: OAuthConsent) {
         id: s.id,
         title: s.title || s.id,
         description: s.description,
-        roles: (s.roles || []).join(', '),
         required: s.required
     }));
     const { client } = context;
@@ -315,7 +313,6 @@ function generateDevicePage(req: Request, context: OAuthConsent) {
         clientPolicyUri: client ? client.policyUri : undefined,
         clientTosUri: client ? client.tosUri : undefined,
         unrestricted: context.unrestricted === true,
-        scope,
         required,
         optional,
         hasRequired: required.length > 0,
