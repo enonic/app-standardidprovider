@@ -52,12 +52,15 @@
                         {{#unrestricted}}
                         <p class="device-text">{{app}} {{t.fullAccess}}</p>
                         {{/unrestricted}}
+                        {{#asksForMore}}
+                        <p class="device-text device-hint">{{app}} {{t.asksForMore}}</p>
+                        {{/asksForMore}}
                         {{#hasRequired}}
                         <div class="device-granted">
                             <p class="device-text">{{app}} {{t.wouldLikeTo}}</p>
                             <ul class="device-required">
                                 {{#required}}
-                                <li><span>{{title}}{{#description}}<span class="device-scope-description">{{description}}</span>{{/description}}</span></li>
+                                <li><span>{{title}}{{#grantedLabel}}<span class="device-scope-granted">{{grantedLabel}}</span>{{/grantedLabel}}{{#description}}<span class="device-scope-description">{{description}}</span>{{/description}}</span></li>
                                 {{/required}}
                             </ul>
                         </div>
@@ -68,7 +71,7 @@
                             {{#optional}}
                             <label class="device-scope">
                                 <input type="checkbox" name="scope" value="{{id}}" checked>
-                                <span>{{title}}{{#description}}<span class="device-scope-description">{{description}}</span>{{/description}}</span>
+                                <span>{{title}}{{#grantedLabel}}<span class="device-scope-granted">{{grantedLabel}}</span>{{/grantedLabel}}{{#description}}<span class="device-scope-description">{{description}}</span>{{/description}}</span>
                             </label>
                             {{/optional}}
                             {{#keepOne}}
