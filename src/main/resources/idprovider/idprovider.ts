@@ -294,7 +294,7 @@ function generateDevicePage(req: Request, context: OAuthConsent) {
                 : undefined
     }));
     // A client that comes back for more: the page says so, and marks what it already has.
-    const asksForMore =
+    const requestsAdditional =
         scope.some((s) => s.granted) && scope.some((s) => !s.granted);
     const { client } = context;
     // A required scope is granted with the request; only the others are the user's to drop.
@@ -327,7 +327,7 @@ function generateDevicePage(req: Request, context: OAuthConsent) {
         optional,
         hasRequired: required.length > 0,
         hasOptional: optional.length > 0,
-        asksForMore,
+        requestsAdditional,
         keepOne,
         audience: (context.audience || []).join(', '),
         hasAudience: (context.audience || []).length > 0,
@@ -351,7 +351,7 @@ function generateDevicePage(req: Request, context: OAuthConsent) {
             selectWhat: phrase('page.device.selectWhat'),
             canAccess: phrase('page.device.canAccess'),
             canAlsoAccess: phrase('page.device.canAlsoAccess'),
-            asksForMore: phrase('page.device.asksForMore'),
+            requestsAdditional: phrase('page.device.requestsAdditional'),
             details: phrase('page.device.details'),
             audience: phrase('page.device.audience'),
             warning: phrase('page.device.warning'),
