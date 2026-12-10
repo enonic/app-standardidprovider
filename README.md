@@ -34,13 +34,13 @@ issuer.github.iss = https://token.actions.githubusercontent.com
 issuer.github.jwksUri = https://token.actions.githubusercontent.com/.well-known/jwks
 issuer.github.aud = https://xp.example.com
 
-serviceAccount.deployer.issuer = github
-serviceAccount.deployer.claims.repository_id = 89012345
-serviceAccount.deployer.claims.environment = production
-serviceAccount.deployer.roles = role:system.admin
+user.deployer.issuer = github
+user.deployer.claims.repository_id = 89012345
+user.deployer.claims.environment = production
+user.deployer.roles = role:system.admin
 
-serviceAccount.reader.issuer = github
-serviceAccount.reader.claims.sub = repo:acme/docs:ref:refs/heads/main
+user.reader.issuer = github
+user.reader.claims.sub = repo:acme/docs:ref:refs/heads/main
 ```
 
 ### Issuers
@@ -58,10 +58,10 @@ serviceAccount.reader.claims.sub = repo:acme/docs:ref:refs/heads/main
 | `aud` | The `aud` claim a token must carry. Several values are separated by commas, and one of them is enough. |
 | `tokenHeader` | Optional, `Authorization` by default, where the token is a bearer token. Another header is for a proxy on the way that keeps `Authorization` to itself: the issuer's tokens are then read from that header alone, as the bare token. A token there that matches no account is logged at debug level only, as a proxy may put one on every user's request. |
 
-### Service accounts
+### Users
 
-`deployer` is the login of the user, `user:system:deployer`. `su` and `anonymous` cannot be service
-accounts.
+A `user` block lists an account. `deployer` is the login of the user, `user:system:deployer`. `su` and
+`anonymous` cannot be listed.
 
 | Setting | Value |
 |---|---|
