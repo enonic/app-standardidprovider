@@ -9,6 +9,8 @@ import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.Base64;
+import java.util.List;
+import java.util.Map;
 
 import com.auth0.jwt.JWT;
 import com.auth0.jwt.JWTCreator;
@@ -89,6 +91,37 @@ public class TestHelper
         }
 
         return builder.sign( algorithm );
+    }
+
+    /**
+     * A token as an issuer other than XP signs it for a workload, with the test key.
+     */
+    public static String generateIssuerToken( final String issuer, final String audience, final String subject,
+                                              final Map<String, Object> claims, final long expiresInSeconds )
+        throws Exception
+    {
+        final String encodedPrivateKey = ENCODED_PRIVATE_KEY.replace( "-----BEGIN PRIVATE KEY-----", "" )
+            .replace( "-----END PRIVATE KEY-----", "" )
+            .replaceAll( "[\\t\\n\\r]+", "" );
+        final Instant now = Instant.now();
+        final JWTCreator.Builder builder = JWT.create()
+            .withKeyId( KID )
+            .withIssuer( issuer )
+            .withAudience( audience )
+            .withSubject( subject )
+            .withIssuedAt( now )
+            .withExpiresAt( now.plus( Duration.ofSeconds( expiresInSeconds ) ) );
+        claims.forEach( ( name, value ) -> {
+            switch ( value )
+            {
+                case String text -> builder.withClaim( name, text );
+                case Integer number -> builder.withClaim( name, number );
+                case Boolean flag -> builder.withClaim( name, flag );
+                case List<?> list -> builder.withClaim( name, list );
+                default -> throw new IllegalArgumentException( name );
+            }
+        } );
+        return builder.sign( Algorithm.RSA256( getPrivateKey( encodedPrivateKey ) ) );
     }
 
     private static RSAPrivateKey getPrivateKey( String encodedPrivateKey )

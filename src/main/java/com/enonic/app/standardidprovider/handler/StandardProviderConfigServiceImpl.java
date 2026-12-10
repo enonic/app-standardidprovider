@@ -1,6 +1,8 @@
 package com.enonic.app.standardidprovider.handler;
 
+import java.util.List;
 import java.util.Map;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.Function;
 
 import org.osgi.service.component.annotations.Activate;
@@ -21,6 +23,8 @@ public class StandardProviderConfigServiceImpl
 
     private static final String AUTOLOGIN_JWT_MAX_LIFETIME_CONFIG = "idprovider.{{idProvider}}.autologin.jwt.maxLifetimeSeconds";
 
+    private static final String AUTOLOGIN_JWT_ISSUER_CONFIG = "idprovider.{{idProvider}}.autologin.jwt.issuer.";
+
     private static final String AUTOLOGIN_BASIC_ENABLED_CONFIG = "idprovider.{{idProvider}}.autologin.basic.enabled";
 
     private static final boolean DEFAULT_JWT_ENABLED = true;
@@ -33,11 +37,14 @@ public class StandardProviderConfigServiceImpl
 
     private volatile Map<String, String> configuration;
 
+    private volatile Map<String, List<FederatedIssuer>> issuers = new ConcurrentHashMap<>();
+
     @Activate
     @Modified
     public void activate( final Map<String, String> configuration )
     {
         this.configuration = configuration;
+        this.issuers = new ConcurrentHashMap<>();
     }
 
     @Override
@@ -74,6 +81,15 @@ public class StandardProviderConfigServiceImpl
     public long getAutologinJwtLifetimeSeconds( final String idProviderKey )
     {
         return getProperty( AUTOLOGIN_JWT_MAX_LIFETIME_CONFIG, idProviderKey, DEFAULT_JWT_LIFETIME, Long::parseLong );
+    }
+
+    @Override
+    public List<FederatedIssuer> getAutologinJwtIssuers( final String idProviderKey )
+    {
+        final Map<String, String> read = configuration;
+        return issuers.computeIfAbsent( idProviderKey, key -> FederatedIssuerParser.parse( read,
+                                                                                          AUTOLOGIN_JWT_ISSUER_CONFIG.replace(
+                                                                                              "{{idProvider}}", key ) ) );
     }
 
     private <T> T getProperty( String propertyKey, String idProviderKey, T defaultValue, Function<String, T> converter )

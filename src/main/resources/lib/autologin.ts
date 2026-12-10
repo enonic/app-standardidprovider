@@ -7,12 +7,14 @@ import { bearerLogin } from './jwt';
 const BEARER_SCHEME = /^bearer\s+/i;
 const BASIC_SCHEME = /^basic\s+/i;
 
+const flowsOf = (req: Request): string[] =>
+    (req as Request & { idProviderSettings?: { flows: string[] } })
+        .idProviderSettings?.flows ?? [];
+
 // Basic authentication is the additional "basic" flow: served where the vhost lists it, or where
 // no flow restriction applies.
 const isBasicFlowEnabled = (req: Request): boolean => {
-    const flows =
-        (req as Request & { idProviderSettings?: { flows: string[] } })
-            .idProviderSettings?.flows ?? [];
+    const flows = flowsOf(req);
     return flows.length === 0 || flows.includes('basic');
 };
 
@@ -24,7 +26,10 @@ export const autoLogin = function (req: Request) {
         }
 
         if (BEARER_SCHEME.test(authHeader)) {
-            return bearerLogin(authHeader.replace(BEARER_SCHEME, ''));
+            return bearerLogin(
+                authHeader.replace(BEARER_SCHEME, ''),
+                flowsOf(req)
+            );
         }
 
         if (BASIC_SCHEME.test(authHeader)) {
