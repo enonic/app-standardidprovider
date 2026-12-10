@@ -43,10 +43,10 @@ final class FederatedIssuerParser
      */
     private static final Set<String> UNIDENTIFYING_CLAIMS = Set.of( "sub", "iss", "aud", "exp", "nbf", "iat", "jti" );
 
-    private static final Set<String> ISSUER_SETTINGS = Set.of( "iss", "jwksUri", "audience", "tokenHeader" );
+    private static final Set<String> ISSUER_SETTINGS = Set.of( "iss", "jwksUri", "aud", "tokenHeader" );
 
     private static final Set<String> ACCOUNT_SETTINGS =
-        Set.of( "issuer", "subject", "roles", "impersonate.header", "impersonate.idProvider" );
+        Set.of( "issuer", "sub", "roles", "impersonate.header", "impersonate.idProvider" );
 
     private static final Set<PrincipalKey> UNGRANTABLE_ROLES = Set.of( RoleKeys.EVERYONE, RoleKeys.AUTHENTICATED );
 
@@ -84,7 +84,7 @@ final class FederatedIssuerParser
 
         return issuers.values()
             .stream()
-            .map( issuer -> new FederatedIssuer( issuer.name(), issuer.iss(), issuer.jwksUri(), issuer.audience(), issuer.tokenHeader(),
+            .map( issuer -> new FederatedIssuer( issuer.name(), issuer.iss(), issuer.jwksUri(), issuer.aud(), issuer.tokenHeader(),
                                                  accounts.getOrDefault( issuer.name(), List.of() ) ) )
             .toList();
     }
@@ -114,15 +114,15 @@ final class FederatedIssuerParser
 
         final String iss = required( properties, "iss" );
         final URI jwksUri = httpsUri( required( properties, "jwksUri" ) );
-        final List<String> audience =
-            Stream.of( required( properties, "audience" ).split( "," ) ).map( String::trim ).filter( value -> !value.isEmpty() ).toList();
-        check( !audience.isEmpty(), "audience is empty" );
+        final List<String> aud =
+            Stream.of( required( properties, "aud" ).split( "," ) ).map( String::trim ).filter( value -> !value.isEmpty() ).toList();
+        check( !aud.isEmpty(), "aud is empty" );
 
         final String header = properties.get( "tokenHeader" );
         final String tokenHeader = "authorization".equalsIgnoreCase( header ) ? null : header;
         check( tokenHeader == null || HEADER_NAME.matcher( tokenHeader ).matches(), "[" + tokenHeader + "] cannot be the tokenHeader" );
 
-        return new FederatedIssuer( name, iss, jwksUri, audience, tokenHeader, List.of() );
+        return new FederatedIssuer( name, iss, jwksUri, aud, tokenHeader, List.of() );
     }
 
     private static FederatedIssuer.Account account( final String name, final Map<String, String> properties )
@@ -144,15 +144,15 @@ final class FederatedIssuerParser
                 check( ACCOUNT_SETTINGS.contains( key ), "[" + key + "] is not a setting" );
             }
         } );
-        final String subject = properties.get( "subject" );
-        check( subject != null || !claims.isEmpty(), "it says nothing a token must carry" );
+        final String sub = properties.get( "sub" );
+        check( sub != null || !claims.isEmpty(), "it says nothing a token must carry" );
 
         final List<PrincipalKey> roles = properties.containsKey( "roles" ) ? Stream.of( properties.get( "roles" ).split( "," ) )
             .map( String::trim )
             .map( FederatedIssuerParser::role )
             .toList() : List.of();
 
-        return new FederatedIssuer.Account( name, subject, claims, roles, impersonation( properties ) );
+        return new FederatedIssuer.Account( name, sub, claims, roles, impersonation( properties ) );
     }
 
     private static FederatedIssuer.Impersonation impersonation( final Map<String, String> properties )

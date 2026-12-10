@@ -14,16 +14,16 @@ import com.enonic.xp.security.PrincipalKey;
  * @param name     the name the configuration gives the issuer
  * @param iss      the {@code iss} claim its tokens carry
  * @param jwksUri  where its signing keys are read
- * @param audience the audiences a token may be for
+ * @param aud      the audiences a token may be for
  * @param tokenHeader the header its tokens arrive in, or null when they arrive as a bearer token in {@code Authorization}
  * @param accounts the service accounts that name the issuer
  */
-public record FederatedIssuer(String name, String iss, URI jwksUri, List<String> audience, String tokenHeader,
+public record FederatedIssuer(String name, String iss, URI jwksUri, List<String> aud, String tokenHeader,
                               List<Account> accounts)
 {
     public FederatedIssuer
     {
-        audience = List.copyOf( audience );
+        aud = List.copyOf( aud );
         accounts = List.copyOf( accounts );
     }
 
@@ -32,12 +32,12 @@ public record FederatedIssuer(String name, String iss, URI jwksUri, List<String>
      * first token.
      *
      * @param name          the user's name
-     * @param subject       the {@code sub} the token must carry, or null when the claims alone tell
+     * @param sub           the {@code sub} the token must carry, or null when the claims alone tell
      * @param claims        claims the token must carry with these values
      * @param roles         the roles the account is given
      * @param impersonation how the account names the user it acts for, or null when it acts for itself only
      */
-    public record Account(String name, String subject, Map<String, String> claims, List<PrincipalKey> roles, Impersonation impersonation)
+    public record Account(String name, String sub, Map<String, String> claims, List<PrincipalKey> roles, Impersonation impersonation)
     {
         public Account
         {

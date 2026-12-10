@@ -32,7 +32,7 @@ its first token.
 ```properties
 issuer.github.iss = https://token.actions.githubusercontent.com
 issuer.github.jwksUri = https://token.actions.githubusercontent.com/.well-known/jwks
-issuer.github.audience = https://xp.example.com
+issuer.github.aud = https://xp.example.com
 
 serviceAccount.deployer.issuer = github
 serviceAccount.deployer.claims.repository_id = 89012345
@@ -40,7 +40,7 @@ serviceAccount.deployer.claims.environment = production
 serviceAccount.deployer.roles = role:system.admin
 
 serviceAccount.reader.issuer = github
-serviceAccount.reader.subject = repo:acme/docs:ref:refs/heads/main
+serviceAccount.reader.sub = repo:acme/docs:ref:refs/heads/main
 ```
 
 ### Issuers
@@ -51,7 +51,7 @@ serviceAccount.reader.subject = repo:acme/docs:ref:refs/heads/main
 |---|---|
 | `iss` | The `iss` claim of the tokens, exactly as they carry it. A token with this issuer is checked as this issuer's alone. |
 | `jwksUri` | The `https` address of the issuer's keys. Keys are kept for an hour and read again, at most once a minute, when a token names a key that is not among them. |
-| `audience` | The `aud` claim a token must carry. Several values are separated by commas, and one of them is enough. |
+| `aud` | The `aud` claim a token must carry. Several values are separated by commas, and one of them is enough. |
 | `tokenHeader` | Optional, `Authorization` by default, where the token is a bearer token. Another header is for a proxy on the way that keeps `Authorization` to itself: the issuer's tokens are then read from that header alone, as the bare token. |
 
 ### Service accounts
@@ -62,8 +62,8 @@ accounts.
 | Setting | Value |
 |---|---|
 | `issuer` | The name of the issuer whose tokens log the account in. |
-| `subject` | The `sub` claim such a token must carry. |
-| `claims.<claim>` | A claim such a token must carry with this value. An account needs a `subject`, a claim, or both. |
+| `sub` | The `sub` claim such a token must carry. |
+| `claims.<claim>` | A claim such a token must carry with this value. An account needs a `sub`, a claim, or both. |
 | `roles` | Optional. The roles the account is given, separated by commas, such as `role:system.admin`. |
 | `impersonate.header`, `impersonate.idProvider` | Optional, set together. The account may then act for a user of that id provider, named by login in that header. |
 

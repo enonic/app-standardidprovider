@@ -194,7 +194,7 @@ public class JwtHandler
 
         final Verification verification = JWT.require( Algorithm.RSA256( key.get() ) )
             .withIssuer( issuer.iss() )
-            .withAnyOfAudience( issuer.audience().toArray( String[]::new ) )
+            .withAnyOfAudience( issuer.aud().toArray( String[]::new ) )
             .withClaimPresence( "exp" );
         final long leeway =
             standardProviderConfigServiceSupplier.get().getAutologinJwtAcceptLeewaySeconds( IdProviderKey.system().toString() );
@@ -240,7 +240,7 @@ public class JwtHandler
      */
     private static boolean matches( final FederatedIssuer.Account account, final DecodedJWT decodedJwt )
     {
-        if ( account.subject() != null && !account.subject().equals( decodedJwt.getSubject() ) )
+        if ( account.sub() != null && !account.sub().equals( decodedJwt.getSubject() ) )
         {
             return false;
         }

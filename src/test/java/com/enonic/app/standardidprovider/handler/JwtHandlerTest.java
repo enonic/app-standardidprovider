@@ -148,12 +148,12 @@ public class JwtHandlerTest
     {
         configurations.put( "issuer.github.iss", ISSUER );
         configurations.put( "issuer.github.jwksUri", JWKS_URI );
-        configurations.put( "issuer.github.audience", AUDIENCE );
+        configurations.put( "issuer.github.aud", AUDIENCE );
         configurations.put( DEPLOYER_ACCOUNT + "issuer", "github" );
         configurations.put( DEPLOYER_ACCOUNT + "claims.repository_id", "89012345" );
         configurations.put( DEPLOYER_ACCOUNT + "claims.environment", "production" );
         configurations.put( "serviceAccount.reader.issuer", "github" );
-        configurations.put( "serviceAccount.reader.subject", "repo:acme/docs:ref:refs/heads/main" );
+        configurations.put( "serviceAccount.reader.sub", "repo:acme/docs:ref:refs/heads/main" );
         standardProviderConfig.activate( configurations );
 
         for ( final String name : new String[]{"deployer", "reader"} )
