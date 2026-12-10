@@ -49,6 +49,12 @@ public class JwtHandler
     private static final AuthenticationInfo AUTHENTICATION_INFO =
         AuthenticationInfo.create().principals( RoleKeys.ADMIN ).user( SU_USER ).build();
 
+    /**
+     * A refusal that is no warning where a proxy puts the token of everyone who passes it in a header: most are
+     * users, who go on to log in as they would without it.
+     */
+    private static final String NO_ACCOUNT = "the token matches no account";
+
     private Supplier<SecurityService> securityServiceSupplier;
 
     private Supplier<JwtVerifierService> jwtVerifierServiceSupplier;
@@ -176,7 +182,14 @@ public class JwtHandler
         final String refusal = federatedRefusal( issuer, decodedJwt );
         if ( refusal != null )
         {
-            LOG.warn( "Login by issuer [{}] refused: {}", issuer.name(), refusal );
+            if ( NO_ACCOUNT.equals( refusal ) && issuer.tokenHeader() != null )
+            {
+                LOG.debug( "Login by issuer [{}] refused: {}", issuer.name(), refusal );
+            }
+            else
+            {
+                LOG.warn( "Login by issuer [{}] refused: {}", issuer.name(), refusal );
+            }
             return false;
         }
         return true;
@@ -223,7 +236,7 @@ public class JwtHandler
             issuer.accounts().stream().filter( account -> matches( account, decodedJwt ) ).toList();
         if ( accounts.size() != 1 )
         {
-            return accounts.isEmpty() ? "the token matches no account" : "the token matches more than one account";
+            return accounts.isEmpty() ? NO_ACCOUNT : "the token matches more than one account";
         }
 
         final FederatedIssuer.Account account = accounts.getFirst();
