@@ -3,12 +3,17 @@ package com.enonic.app.standardidprovider.handler;
 import java.io.IOException;
 import java.net.URI;
 import java.nio.charset.StandardCharsets;
+import java.security.KeyPairGenerator;
+import java.security.PublicKey;
+import java.security.interfaces.ECPublicKey;
 import java.security.interfaces.RSAPublicKey;
+import java.security.spec.ECGenParameterSpec;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.ZoneOffset;
 import java.util.Base64;
+import java.util.Map;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
 
@@ -131,14 +136,34 @@ class JwksServiceImplTest
     }
 
     @Test
-    void only_rsa_signing_keys_with_an_id_count()
+    void only_signing_keys_with_an_id_count()
         throws Exception
     {
-        final String unusable = jwk( "ec", "EC", "sig" ) + "," + jwk( "enc", "RSA", "enc" ) + "," + jwk( "", "RSA", "sig" );
+        final String unusable = jwk( "oct", "oct", "sig" ) + "," + jwk( "enc", "RSA", "enc" ) + "," + jwk( "", "RSA", "sig" );
         final String body = "{\"keys\":[" + unusable + "," +
             "{\"kty\":\"RSA\",\"kid\":\"broken\",\"n\":\"***\",\"e\":\"AQAB\"}," + jwk( "good", "RSA", "sig" ) + "]}";
 
         assertEquals( java.util.Set.of( "good" ), JwksServiceImpl.parse( body.getBytes( StandardCharsets.UTF_8 ) ).keySet() );
         assertTrue( JwksServiceImpl.parse( "{}".getBytes( StandardCharsets.UTF_8 ) ).isEmpty() );
+    }
+
+    @Test
+    void an_elliptic_curve_key_of_p256_counts()
+        throws Exception
+    {
+        final KeyPairGenerator generator = KeyPairGenerator.getInstance( "EC" );
+        generator.initialize( new ECGenParameterSpec( "secp256r1" ) );
+        final ECPublicKey key = (ECPublicKey) generator.generateKeyPair().getPublic();
+        final Base64.Encoder encoder = Base64.getUrlEncoder().withoutPadding();
+        final String point = "\"x\":\"" + encoder.encodeToString( key.getW().getAffineX().toByteArray() ) + "\",\"y\":\"" +
+            encoder.encodeToString( key.getW().getAffineY().toByteArray() ) + "\"";
+        final String body = "{\"keys\":[{\"kty\":\"EC\",\"crv\":\"P-256\",\"kid\":\"ec\"," + point + "}," +
+            "{\"kty\":\"EC\",\"crv\":\"P-384\",\"kid\":\"other-curve\"," + point + "}," +
+            "{\"kty\":\"EC\",\"crv\":\"P-256\",\"kid\":\"no-point\"}]}";
+
+        final Map<String, PublicKey> keys = JwksServiceImpl.parse( body.getBytes( StandardCharsets.UTF_8 ) );
+
+        assertEquals( java.util.Set.of( "ec" ), keys.keySet() );
+        assertEquals( key, keys.get( "ec" ) );
     }
 }

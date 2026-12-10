@@ -1,5 +1,7 @@
 package com.enonic.app.standardidprovider.handler;
 
+import java.security.PublicKey;
+import java.security.interfaces.ECPublicKey;
 import java.security.interfaces.RSAPublicKey;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -182,17 +184,23 @@ public class JwtHandler
 
     private String federatedRefusal( final FederatedIssuer issuer, final DecodedJWT decodedJwt )
     {
-        if ( !"RS256".equals( decodedJwt.getAlgorithm() ) || decodedJwt.getKeyId() == null )
+        final String algorithmName = decodedJwt.getAlgorithm();
+        if ( !( "RS256".equals( algorithmName ) || "ES256".equals( algorithmName ) ) || decodedJwt.getKeyId() == null )
         {
-            return "the token is not signed with RS256 by a key it names";
+            return "the token is not signed with RS256 or ES256 by a key it names";
         }
-        final Optional<RSAPublicKey> key = jwksServiceSupplier.get().getKey( issuer.jwks(), decodedJwt.getKeyId() );
+        final Optional<PublicKey> key = jwksServiceSupplier.get().getKey( issuer.jwks(), decodedJwt.getKeyId() );
         if ( key.isEmpty() )
         {
             return "the issuer publishes no key the token names";
         }
+        final Algorithm algorithm = algorithm( algorithmName, key.get() );
+        if ( algorithm == null )
+        {
+            return "the key the token names does not sign with " + algorithmName;
+        }
 
-        final Verification verification = JWT.require( Algorithm.RSA256( key.get() ) )
+        final Verification verification = JWT.require( algorithm )
             .withIssuer( issuer.iss() )
             .withAnyOfAudience( issuer.aud().toArray( String[]::new ) )
             .withClaimPresence( "exp" );
@@ -241,6 +249,23 @@ public class JwtHandler
         }
         ContextAccessor.current().getLocalScope().setAttribute( forUser == null ? own : forUser );
         LOG.debug( "Login by issuer [{}] as [{}]", issuer.name(), userKey );
+        return null;
+    }
+
+    /**
+     * The algorithm a token names, with the key it names, when the key is of the algorithm's kind: a token cannot
+     * have a key read as one of another kind.
+     */
+    private static Algorithm algorithm( final String name, final PublicKey key )
+    {
+        if ( "RS256".equals( name ) && key instanceof RSAPublicKey rsaKey )
+        {
+            return Algorithm.RSA256( rsaKey );
+        }
+        if ( "ES256".equals( name ) && key instanceof ECPublicKey ecKey && ecKey.getParams().getCurve().getField().getFieldSize() == 256 )
+        {
+            return Algorithm.ECDSA256( ecKey );
+        }
         return null;
     }
 

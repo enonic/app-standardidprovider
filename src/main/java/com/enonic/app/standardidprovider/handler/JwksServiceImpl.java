@@ -8,12 +8,17 @@ import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.security.AlgorithmParameters;
 import java.security.GeneralSecurityException;
 import java.security.KeyFactory;
 import java.security.KeyStore;
+import java.security.PublicKey;
 import java.security.cert.Certificate;
 import java.security.cert.CertificateFactory;
-import java.security.interfaces.RSAPublicKey;
+import java.security.spec.ECGenParameterSpec;
+import java.security.spec.ECParameterSpec;
+import java.security.spec.ECPoint;
+import java.security.spec.ECPublicKeySpec;
 import java.security.spec.RSAPublicKeySpec;
 import java.time.Clock;
 import java.time.Duration;
@@ -75,7 +80,7 @@ public class JwksServiceImpl
     }
 
     @Override
-    public Optional<RSAPublicKey> getKey( final JwksSource source, final String keyId )
+    public Optional<PublicKey> getKey( final JwksSource source, final String keyId )
     {
         final Keys keys = cache.compute( source, ( key, held ) -> {
             final Instant now = clock.instant();
@@ -103,24 +108,30 @@ public class JwksServiceImpl
         }
     }
 
-    static Map<String, RSAPublicKey> parse( final byte[] jwks )
+    static Map<String, PublicKey> parse( final byte[] jwks )
         throws IOException
     {
-        final Map<String, RSAPublicKey> keys = new HashMap<>();
+        final Map<String, PublicKey> keys = new HashMap<>();
         for ( final JsonNode key : MAPPER.readTree( jwks ).path( "keys" ) )
         {
             final String keyId = key.path( "kid" ).asText( "" );
-            final String use = key.path( "use" ).asText( "sig" );
-            if ( !"RSA".equals( key.path( "kty" ).asText() ) || keyId.isEmpty() || !"sig".equals( use ) )
+            if ( keyId.isEmpty() || !"sig".equals( key.path( "use" ).asText( "sig" ) ) )
             {
                 continue;
             }
             try
             {
-                final BigInteger modulus = new BigInteger( 1, Base64.getUrlDecoder().decode( key.path( "n" ).asText() ) );
-                final BigInteger exponent = new BigInteger( 1, Base64.getUrlDecoder().decode( key.path( "e" ).asText() ) );
-                final RSAPublicKeySpec spec = new RSAPublicKeySpec( modulus, exponent );
-                keys.put( keyId, (RSAPublicKey) KeyFactory.getInstance( "RSA" ).generatePublic( spec ) );
+                final String type = key.path( "kty" ).asText();
+                if ( "RSA".equals( type ) )
+                {
+                    keys.put( keyId, KeyFactory.getInstance( "RSA" )
+                        .generatePublic( new RSAPublicKeySpec( number( key, "n" ), number( key, "e" ) ) ) );
+                }
+                else if ( "EC".equals( type ) && "P-256".equals( key.path( "crv" ).asText() ) )
+                {
+                    final ECPoint point = new ECPoint( number( key, "x" ), number( key, "y" ) );
+                    keys.put( keyId, KeyFactory.getInstance( "EC" ).generatePublic( new ECPublicKeySpec( point, p256() ) ) );
+                }
             }
             catch ( GeneralSecurityException | IllegalArgumentException e )
             {
@@ -128,6 +139,24 @@ public class JwksServiceImpl
             }
         }
         return Map.copyOf( keys );
+    }
+
+    private static BigInteger number( final JsonNode key, final String name )
+    {
+        final byte[] bytes = Base64.getUrlDecoder().decode( key.path( name ).asText() );
+        if ( bytes.length == 0 )
+        {
+            throw new IllegalArgumentException( name + " is missing" );
+        }
+        return new BigInteger( 1, bytes );
+    }
+
+    private static ECParameterSpec p256()
+        throws GeneralSecurityException
+    {
+        final AlgorithmParameters parameters = AlgorithmParameters.getInstance( "EC" );
+        parameters.init( new ECGenParameterSpec( "secp256r1" ) );
+        return parameters.getParameterSpec( ECParameterSpec.class );
     }
 
     /**
@@ -218,7 +247,7 @@ public class JwksServiceImpl
             throws IOException;
     }
 
-    private record Keys(Map<String, RSAPublicKey> byId, Instant readAt)
+    private record Keys(Map<String, PublicKey> byId, Instant readAt)
     {
     }
 }

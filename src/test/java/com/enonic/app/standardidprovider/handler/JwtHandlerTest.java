@@ -1,6 +1,10 @@
 package com.enonic.app.standardidprovider.handler;
 
 import java.net.URI;
+import java.security.KeyPair;
+import java.security.KeyPairGenerator;
+import java.security.interfaces.ECPrivateKey;
+import java.security.spec.ECGenParameterSpec;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.ZoneId;
@@ -14,22 +18,24 @@ import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
 import org.mockito.Mockito;
 
+import com.auth0.jwt.JWT;
+import com.auth0.jwt.algorithms.Algorithm;
 import com.auth0.jwt.interfaces.DecodedJWT;
 
+import com.enonic.xp.context.ContextAccessor;
 import com.enonic.xp.data.PropertySet;
 import com.enonic.xp.data.PropertyTree;
 import com.enonic.xp.portal.PortalRequest;
 import com.enonic.xp.portal.PortalRequestAccessor;
 import com.enonic.xp.script.ScriptValue;
+import com.enonic.xp.security.CreateUserParams;
 import com.enonic.xp.security.IdProvider;
 import com.enonic.xp.security.IdProviderKey;
 import com.enonic.xp.security.Principal;
 import com.enonic.xp.security.PrincipalKey;
-import com.enonic.xp.context.ContextAccessor;
-import com.enonic.xp.security.RoleKeys;
-import com.enonic.xp.security.PrincipalRelationship;
 import com.enonic.xp.security.PrincipalKeys;
-import com.enonic.xp.security.CreateUserParams;
+import com.enonic.xp.security.PrincipalRelationship;
+import com.enonic.xp.security.RoleKeys;
 import com.enonic.xp.security.SecurityService;
 import com.enonic.xp.security.User;
 import com.enonic.xp.security.auth.AuthenticationInfo;
@@ -557,5 +563,67 @@ public class JwtHandlerTest
         this.portalRequest.getHeaders().put( "X-Workload-Token", "not a token" );
 
         assertTrue( login( TestHelper.generateJwtToken( 10, Clock.fixed( Instant.now(), ZoneId.of( "UTC" ) ) ) ) );
+    }
+
+    private static String sign( final String keyId, final Algorithm algorithm )
+    {
+        return JWT.create()
+            .withKeyId( keyId )
+            .withIssuer( ISSUER )
+            .withAudience( AUDIENCE )
+            .withSubject( "repo:acme/site" )
+            .withClaim( "repository_id", "89012345" )
+            .withClaim( "environment", "production" )
+            .withExpiresAt( Instant.now().plusSeconds( 300 ) )
+            .sign( algorithm );
+    }
+
+    private KeyPair publishEllipticCurveKey( final String keyId )
+        throws Exception
+    {
+        final KeyPairGenerator generator = KeyPairGenerator.getInstance( "EC" );
+        generator.initialize( new ECGenParameterSpec( "secp256r1" ) );
+        final KeyPair pair = generator.generateKeyPair();
+        Mockito.when( jwksService.getKey( new JwksSource( URI.create( JWKS_URI ), null, null ), keyId ) )
+            .thenReturn( Optional.of( pair.getPublic() ) );
+        return pair;
+    }
+
+    @Test
+    public void testIssuerTokenSignedWithAnEllipticCurveKeyLogsIn()
+        throws Exception
+    {
+        trustGithub();
+        final KeyPair pair = publishEllipticCurveKey( "ec" );
+
+        assertTrue( login( sign( "ec", Algorithm.ECDSA256( null, (ECPrivateKey) pair.getPrivate() ) ) ) );
+        assertEquals( "deployer", loggedInAs() );
+    }
+
+    @Test
+    public void testIssuerTokenSignedWithAnotherEllipticCurveKeyIsRefused()
+        throws Exception
+    {
+        trustGithub();
+        publishEllipticCurveKey( "ec" );
+        final KeyPairGenerator generator = KeyPairGenerator.getInstance( "EC" );
+        generator.initialize( new ECGenParameterSpec( "secp256r1" ) );
+
+        assertFalse( login( sign( "ec", Algorithm.ECDSA256( null, (ECPrivateKey) generator.generateKeyPair().getPrivate() ) ) ) );
+        verify( securityService, never() ).authenticate( Mockito.any() );
+    }
+
+    @Test
+    public void testATokenCannotHaveAKeyReadAsOneOfAnotherKind()
+        throws Exception
+    {
+        trustGithub();
+        final KeyPair pair = publishEllipticCurveKey( "ec" );
+
+        assertFalse( login( sign( TestHelper.KID, Algorithm.ECDSA256( null, (ECPrivateKey) pair.getPrivate() ) ) ),
+                     "an ES256 token that names an RSA key" );
+        assertFalse( login( sign( "ec", Algorithm.HMAC256( pair.getPublic().getEncoded() ) ) ), "a key taken for a shared secret" );
+        assertFalse( login( sign( "ec", Algorithm.ECDSA384( null, (ECPrivateKey) pair.getPrivate() ) ) ), "ES384" );
+        verify( securityService, never() ).authenticate( Mockito.any() );
     }
 }
