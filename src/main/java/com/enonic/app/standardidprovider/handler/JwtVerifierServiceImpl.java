@@ -8,11 +8,6 @@ import org.osgi.service.component.annotations.Activate;
 import org.osgi.service.component.annotations.Component;
 import org.osgi.service.component.annotations.Reference;
 
-import com.auth0.jwt.JWT;
-import com.auth0.jwt.algorithms.Algorithm;
-import com.auth0.jwt.interfaces.DecodedJWT;
-import com.auth0.jwt.interfaces.Verification;
-
 import com.enonic.xp.portal.PortalRequestAccessor;
 import com.enonic.xp.security.IdProvider;
 
@@ -29,7 +24,7 @@ public class JwtVerifierServiceImpl
     }
 
     @Override
-    public DecodedJWT verify( final DecodedJWT decodedJwt, final RSAPublicKey publicKey )
+    public void verify( final Jwt jwt, final RSAPublicKey publicKey )
     {
         IdProvider idProvider = PortalRequestAccessor.get().getIdProvider();
 
@@ -39,25 +34,20 @@ public class JwtVerifierServiceImpl
 
         long jwtLifetime = configurationService.getAutologinJwtLifetimeSeconds( idProviderKey );
 
-        Verification verification = JWT.require( Algorithm.RSA256( publicKey ) );
+        jwt.verify( publicKey, Instant.now(), Math.max( jwtAcceptLeeway, 0 ) );
 
-        if ( jwtAcceptLeeway > -1 )
-        {
-            verification.acceptLeeway( jwtAcceptLeeway );
-        }
-
-        final DecodedJWT verifiedJwt = verification.build().verify( decodedJwt );
-
-        validateLifetime( verifiedJwt, jwtLifetime );
-
-        return verifiedJwt;
+        validateLifetime( jwt, jwtLifetime );
     }
 
-    private void validateLifetime( final DecodedJWT decodedJWT, long jwtMaxLifetime )
+    private void validateLifetime( final Jwt jwt, long jwtMaxLifetime )
     {
-        final Instant issuedAtAsInstant = decodedJWT.getIssuedAtAsInstant();
-        final Instant expiresAtAsInstant = decodedJWT.getExpiresAtAsInstant();
-        if ( issuedAtAsInstant.plus( jwtMaxLifetime, ChronoUnit.SECONDS ).isBefore( expiresAtAsInstant ) )
+        final Instant issuedAt = jwt.getIssuedAt();
+        final Instant expiresAt = jwt.getExpiresAt();
+        if ( issuedAt == null || expiresAt == null )
+        {
+            throw new IllegalStateException( "Issued time and expiration time are required" );
+        }
+        if ( issuedAt.plus( jwtMaxLifetime, ChronoUnit.SECONDS ).isBefore( expiresAt ) )
         {
             throw new IllegalStateException(
                 String.format( "Expiration time is greater than issued time by more than %d seconds", jwtMaxLifetime ) );

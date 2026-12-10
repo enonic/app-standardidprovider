@@ -40,8 +40,8 @@ dependencies {
     include "com.enonic.xp:lib-portal:${xpVersion}"
     include libs.lib.mustache
     include libs.lib.static
-    include libs.java.jwt
     compileOnly libs.jackson.databind
+    testImplementation libs.jackson.databind
 
     testImplementation "com.enonic.xp:testing:${xpVersion}"
     testImplementation(platform(libs.junit.bom))

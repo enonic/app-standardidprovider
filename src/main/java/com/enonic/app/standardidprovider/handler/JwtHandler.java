@@ -1,8 +1,7 @@
 package com.enonic.app.standardidprovider.handler;
 
 import java.security.PublicKey;
-import java.security.interfaces.ECPublicKey;
-import java.security.interfaces.RSAPublicKey;
+import java.time.Instant;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
@@ -13,14 +12,6 @@ import java.util.function.Supplier;
 
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-
-import com.auth0.jwt.JWT;
-import com.auth0.jwt.algorithms.Algorithm;
-import com.auth0.jwt.exceptions.JWTDecodeException;
-import com.auth0.jwt.exceptions.JWTVerificationException;
-import com.auth0.jwt.interfaces.Claim;
-import com.auth0.jwt.interfaces.DecodedJWT;
-import com.auth0.jwt.interfaces.Verification;
 
 import com.enonic.xp.context.Context;
 import com.enonic.xp.context.ContextAccessor;
@@ -90,7 +81,7 @@ public class JwtHandler
             return false;
         }
 
-        final DecodedJWT decodedJwt = JWT.decode( jwtToken );
+        final Jwt decodedJwt = Jwt.parse( jwtToken );
         final List<FederatedIssuer> issuers = config.getServiceAccountIssuers()
             .stream()
             .filter( issuer -> issuer.iss().equals( decodedJwt.getIssuer() ) )
@@ -150,12 +141,12 @@ public class JwtHandler
             }
             try
             {
-                if ( federatedLogin( issuer, JWT.decode( token ) ) )
+                if ( federatedLogin( issuer, Jwt.parse( token ) ) )
                 {
                     return true;
                 }
             }
-            catch ( JWTDecodeException e )
+            catch ( IllegalArgumentException e )
             {
                 LOG.warn( "Login by issuer [{}] refused: {}", issuer.name(), e.getMessage() );
             }
@@ -177,7 +168,7 @@ public class JwtHandler
             .orElse( "" );
     }
 
-    private boolean federatedLogin( final FederatedIssuer issuer, final DecodedJWT decodedJwt )
+    private boolean federatedLogin( final FederatedIssuer issuer, final Jwt decodedJwt )
     {
         final String refusal = federatedRefusal( issuer, decodedJwt );
         if ( refusal != null )
@@ -195,41 +186,38 @@ public class JwtHandler
         return true;
     }
 
-    private String federatedRefusal( final FederatedIssuer issuer, final DecodedJWT decodedJwt )
+    private String federatedRefusal( final FederatedIssuer issuer, final Jwt decodedJwt )
     {
-        final String algorithmName = decodedJwt.getAlgorithm();
-        if ( !( "RS256".equals( algorithmName ) || "ES256".equals( algorithmName ) ) || decodedJwt.getKeyId() == null )
+        if ( decodedJwt.getKeyId() == null )
         {
-            return "the token is not signed with RS256 or ES256 by a key it names";
+            return "the token names no key";
         }
         final Optional<PublicKey> key = jwksServiceSupplier.get().getKey( issuer.jwks(), decodedJwt.getKeyId() );
         if ( key.isEmpty() )
         {
             return "the issuer publishes no key the token names";
         }
-        final Algorithm algorithm = algorithm( algorithmName, key.get() );
-        if ( algorithm == null )
-        {
-            return "the key the token names does not sign with " + algorithmName;
-        }
-
-        final Verification verification = JWT.require( algorithm )
-            .withIssuer( issuer.iss() )
-            .withAnyOfAudience( issuer.aud().toArray( String[]::new ) )
-            .withClaimPresence( "exp" );
         final long leeway =
             standardProviderConfigServiceSupplier.get().getAutologinJwtAcceptLeewaySeconds( IdProviderKey.system().toString() );
-        if ( leeway > -1 )
-        {
-            verification.acceptLeeway( leeway );
-        }
         try
         {
-            verification.build().verify( decodedJwt );
+            decodedJwt.verify( key.get(), Instant.now(), Math.max( leeway, 0 ) );
         }
-        catch ( JWTVerificationException e )
+        catch ( IllegalArgumentException e )
         {
             return e.getMessage();
+        }
+        if ( decodedJwt.getExpiresAt() == null )
+        {
+            return "the token does not expire";
+        }
+        if ( !issuer.iss().equals( decodedJwt.getIssuer() ) )
+        {
+            return "the token is not the issuer's";
+        }
+        if ( decodedJwt.getAudience().stream().noneMatch( issuer.aud()::contains ) )
+        {
+            return "the token is for another audience";
         }
 
         final List<FederatedIssuer.Account> accounts =
@@ -266,34 +254,15 @@ public class JwtHandler
     }
 
     /**
-     * The algorithm a token names, with the key it names, when the key is of the algorithm's kind: a token cannot
-     * have a key read as one of another kind.
-     */
-    private static Algorithm algorithm( final String name, final PublicKey key )
-    {
-        if ( "RS256".equals( name ) && key instanceof RSAPublicKey rsaKey )
-        {
-            return Algorithm.RSA256( rsaKey );
-        }
-        if ( "ES256".equals( name ) && key instanceof ECPublicKey ecKey && ecKey.getParams().getCurve().getField().getFieldSize() == 256 )
-        {
-            return Algorithm.ECDSA256( ecKey );
-        }
-        return null;
-    }
-
-    /**
      * Whether the token carries every claim value the account gives. A claim that is a list or an
      * object matches nothing: its text is not a value the token names.
      */
-    private static boolean matches( final FederatedIssuer.Account account, final DecodedJWT decodedJwt )
+    private static boolean matches( final FederatedIssuer.Account account, final Jwt decodedJwt )
     {
-        return account.claims().entrySet().stream().allMatch( entry -> {
-            final Claim claim = decodedJwt.getClaim( entry.getKey() );
-            final Object value = claim.isMissing() || claim.isNull() ? null : claim.as( Object.class );
-            return ( value instanceof String || value instanceof Number || value instanceof Boolean ) &&
-                entry.getValue().equals( String.valueOf( value ) );
-        } );
+        return account.claims()
+            .entrySet()
+            .stream()
+            .allMatch( entry -> entry.getValue().equals( decodedJwt.getScalar( entry.getKey() ) ) );
     }
 
     private User supplyUser( final PrincipalKey userKey )

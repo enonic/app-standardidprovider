@@ -1,20 +1,23 @@
 package com.enonic.app.standardidprovider.handler;
 
 import java.nio.charset.StandardCharsets;
+import java.security.Key;
 import java.security.KeyFactory;
 import java.security.PrivateKey;
+import java.security.Signature;
 import java.security.interfaces.RSAPrivateKey;
 import java.security.spec.PKCS8EncodedKeySpec;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.Base64;
-import java.util.List;
+import java.util.LinkedHashMap;
 import java.util.Map;
 
-import com.auth0.jwt.JWT;
-import com.auth0.jwt.JWTCreator;
-import com.auth0.jwt.algorithms.Algorithm;
+import javax.crypto.Mac;
+import javax.crypto.spec.SecretKeySpec;
+
+import com.fasterxml.jackson.databind.ObjectMapper;
 
 import com.enonic.xp.app.ApplicationKey;
 import com.enonic.xp.portal.PortalRequest;
@@ -22,6 +25,8 @@ import com.enonic.xp.portal.RenderMode;
 
 public class TestHelper
 {
+    private static final ObjectMapper MAPPER = new ObjectMapper();
+
     public static final String ENCODED_PUBLIC_KEY =
         "-----BEGIN PUBLIC KEY-----\nMIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAk7fIjR1FxDMoPiiN1JZ3kkF9ZCgA86hhm58CYkMLjqQgPHNWhufMM7kum1UBUYv/HcmnATBjuNh/h9D/HLYJZw/dBZK9w5AsYTXHoBcFzIrortpMBPaeVxZYjELDcF6ruhw1Gh002B3lvNfbO7ZmwKD4qOFUNUxEMIoBrWH2RYMgoG/tftjU+I8B32NxCVMnCsQl0pxRJEkxan1D6Dq0ENf4uDUdseEQO175peUVGGP6lebO0qYQdbm6VbmetbOE40OlT2q7DGU70N2gI5Kkm3p8rrSu++kPYzobIENjdOk2Mr85X2cpMyK69DR4k3myJJmV4ZmPoCTt6rXIroUfDwIDAQAB\n-----END PUBLIC KEY-----";
 
@@ -71,26 +76,16 @@ public class TestHelper
     public static String generateJwtToken( final long expiresAt, final Clock clock )
         throws Exception
     {
-        String encodedPrivateKey =
-            TestHelper.ENCODED_PRIVATE_KEY.replace( "-----BEGIN PRIVATE KEY-----", "" ).replace( "-----END PRIVATE KEY-----",
-                                                                                                 "" ).replaceAll( "[\\t\\n\\r]+", "" );
-
-        Algorithm algorithm = Algorithm.RSA256( getPrivateKey( encodedPrivateKey ) );
-
-        JWTCreator.Builder builder = JWT.create();
-
-        builder.withKeyId( TestHelper.KID );
-        builder.withSubject( "user:system:username" );
-        builder.withIssuer( "issuer" );
+        final Map<String, Object> claims = new LinkedHashMap<>();
+        claims.put( "sub", "user:system:username" );
+        claims.put( "iss", "issuer" );
         final Instant now = clock.instant();
-        builder.withIssuedAt( now );
-
+        claims.put( "iat", now.getEpochSecond() );
         if ( expiresAt > -1 )
         {
-            builder.withExpiresAt( now.plus( Duration.ofSeconds( expiresAt ) ) );
+            claims.put( "exp", now.plus( Duration.ofSeconds( expiresAt ) ).getEpochSecond() );
         }
-
-        return builder.sign( algorithm );
+        return sign( "RS256", KID, claims, privateKey() );
     }
 
     /**
@@ -100,28 +95,61 @@ public class TestHelper
                                               final Map<String, Object> claims, final long expiresInSeconds )
         throws Exception
     {
-        final String encodedPrivateKey = ENCODED_PRIVATE_KEY.replace( "-----BEGIN PRIVATE KEY-----", "" )
-            .replace( "-----END PRIVATE KEY-----", "" )
-            .replaceAll( "[\\t\\n\\r]+", "" );
         final Instant now = Instant.now();
-        final JWTCreator.Builder builder = JWT.create()
-            .withKeyId( KID )
-            .withIssuer( issuer )
-            .withAudience( audience )
-            .withSubject( subject )
-            .withIssuedAt( now )
-            .withExpiresAt( now.plus( Duration.ofSeconds( expiresInSeconds ) ) );
-        claims.forEach( ( name, value ) -> {
-            switch ( value )
+        final Map<String, Object> all = new LinkedHashMap<>( claims );
+        all.put( "iss", issuer );
+        all.put( "aud", audience );
+        all.put( "sub", subject );
+        all.put( "iat", now.getEpochSecond() );
+        all.put( "exp", now.plus( Duration.ofSeconds( expiresInSeconds ) ).getEpochSecond() );
+        return sign( "RS256", KID, all, privateKey() );
+    }
+
+    /**
+     * A token in the compact form, signed as its header says: RS256, ES256 or ES384 with a private key, HS256 with
+     * the bytes of any key as the shared secret.
+     */
+    public static String sign( final String algorithm, final String keyId, final Map<String, Object> claims, final Key key )
+        throws Exception
+    {
+        final Map<String, Object> header = new LinkedHashMap<>();
+        header.put( "alg", algorithm );
+        header.put( "typ", "JWT" );
+        header.put( "kid", keyId );
+        final Base64.Encoder encoder = Base64.getUrlEncoder().withoutPadding();
+        final String signed = encoder.encodeToString( MAPPER.writeValueAsBytes( header ) ) + "." +
+            encoder.encodeToString( MAPPER.writeValueAsBytes( claims ) );
+        final byte[] bytes = signed.getBytes( StandardCharsets.US_ASCII );
+        final byte[] signature;
+        if ( "HS256".equals( algorithm ) )
+        {
+            final Mac mac = Mac.getInstance( "HmacSHA256" );
+            mac.init( new SecretKeySpec( key.getEncoded(), "HmacSHA256" ) );
+            signature = mac.doFinal( bytes );
+        }
+        else
+        {
+            final String jcaName = switch ( algorithm )
             {
-                case String text -> builder.withClaim( name, text );
-                case Integer number -> builder.withClaim( name, number );
-                case Boolean flag -> builder.withClaim( name, flag );
-                case List<?> list -> builder.withClaim( name, list );
-                default -> throw new IllegalArgumentException( name );
-            }
-        } );
-        return builder.sign( Algorithm.RSA256( getPrivateKey( encodedPrivateKey ) ) );
+                case "RS256" -> "SHA256withRSA";
+                case "ES256" -> "SHA256withECDSAinP1363Format";
+                case "ES384" -> "SHA384withECDSAinP1363Format";
+                default -> throw new IllegalArgumentException( algorithm );
+            };
+            final Signature signer = Signature.getInstance( jcaName );
+            signer.initSign( (PrivateKey) key );
+            signer.update( bytes );
+            signature = signer.sign();
+        }
+        return signed + "." + encoder.encodeToString( signature );
+    }
+
+    private static RSAPrivateKey privateKey()
+        throws Exception
+    {
+        return getPrivateKey( ENCODED_PRIVATE_KEY.replace( "-----BEGIN PRIVATE KEY-----", "" )
+                                  .replace( "-----END PRIVATE KEY-----", "" )
+                                  .replaceAll( "[\\t\\n\\r]+", "" ) );
     }
 
     private static RSAPrivateKey getPrivateKey( String encodedPrivateKey )
