@@ -40,7 +40,7 @@ serviceAccount.deployer.claims.environment = production
 serviceAccount.deployer.roles = role:system.admin
 
 serviceAccount.reader.issuer = github
-serviceAccount.reader.sub = repo:acme/docs:ref:refs/heads/main
+serviceAccount.reader.claims.sub = repo:acme/docs:ref:refs/heads/main
 ```
 
 ### Issuers
@@ -65,14 +65,13 @@ accounts.
 | Setting | Value |
 |---|---|
 | `issuer` | The name of the issuer whose tokens log the account in. |
-| `sub` | The `sub` claim such a token must carry. |
-| `claims.<claim>` | A claim such a token must carry with this value. An account needs a `sub`, a claim, or both. |
+| `claims.<claim>` | A claim such a token must carry with this value, `claims.sub` for its subject. An account needs at least one. |
 | `roles` | Optional. The roles the account is given, separated by commas, such as `role:system.admin`. |
 
 A token logs in when it is signed with RS256 by one of the issuer's keys, carries the issuer, an
 audience and an expiry time that has not passed, and matches every condition of exactly one of the
 issuer's accounts. A token that matches two accounts is refused. Claim values are compared as text,
-and a claim that holds a list or an object matches nothing. The claims `sub`, `iss`, `aud`, `exp`,
+and a claim that holds a list or an object matches nothing. The claims `iss`, `aud`, `exp`,
 `nbf`, `iat` and `jti` are not accepted under `claims`.
 `idprovider.system.autologin.jwt.acceptLeewaySeconds` applies to these tokens, `maxLifetimeSeconds`
 does not.

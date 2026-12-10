@@ -42,13 +42,13 @@ final class FederatedIssuerParser
     /**
      * Claims every token of an issuer carries, or its holder picks: as a condition they tell no workload from another.
      */
-    private static final Set<String> UNIDENTIFYING_CLAIMS = Set.of( "sub", "iss", "aud", "exp", "nbf", "iat", "jti" );
+    private static final Set<String> UNIDENTIFYING_CLAIMS = Set.of( "iss", "aud", "exp", "nbf", "iat", "jti" );
 
     private static final Set<String> ISSUER_SETTINGS =
         Set.of( "iss", "jwksUri", "caCertPath", "bearerTokenPath", "aud", "tokenHeader", "impersonateHeader" );
 
     private static final Set<String> ACCOUNT_SETTINGS =
-        Set.of( "issuer", "sub", "roles" );
+        Set.of( "issuer", "roles" );
 
     private static final Set<PrincipalKey> UNGRANTABLE_ROLES = Set.of( RoleKeys.EVERYONE, RoleKeys.AUTHENTICATED );
 
@@ -152,15 +152,14 @@ final class FederatedIssuerParser
                 check( ACCOUNT_SETTINGS.contains( key ), "[" + key + "] is not a setting" );
             }
         } );
-        final String sub = properties.get( "sub" );
-        check( sub != null || !claims.isEmpty(), "it says nothing a token must carry" );
+        check( !claims.isEmpty(), "it says nothing a token must carry" );
 
         final List<PrincipalKey> roles = properties.containsKey( "roles" ) ? Stream.of( properties.get( "roles" ).split( "," ) )
             .map( String::trim )
             .map( FederatedIssuerParser::role )
             .toList() : List.of();
 
-        return new FederatedIssuer.Account( name, sub, claims, roles );
+        return new FederatedIssuer.Account( name, claims, roles );
     }
 
     private static boolean isOwnHeader( final String header )

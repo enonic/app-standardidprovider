@@ -235,15 +235,11 @@ public class JwtHandler
     }
 
     /**
-     * Whether the token carries the subject and every claim value the account gives. A claim that is a list or an
+     * Whether the token carries every claim value the account gives. A claim that is a list or an
      * object matches nothing: its text is not a value the token names.
      */
     private static boolean matches( final FederatedIssuer.Account account, final DecodedJWT decodedJwt )
     {
-        if ( account.sub() != null && !account.sub().equals( decodedJwt.getSubject() ) )
-        {
-            return false;
-        }
         return account.claims().entrySet().stream().allMatch( entry -> {
             final Claim claim = decodedJwt.getClaim( entry.getKey() );
             final Object value = claim.isMissing() || claim.isNull() ? null : claim.as( Object.class );

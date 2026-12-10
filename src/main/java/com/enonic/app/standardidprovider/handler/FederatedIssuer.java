@@ -32,11 +32,10 @@ public record FederatedIssuer(String name, String iss, JwksSource jwks, List<Str
      * first token.
      *
      * @param name          the user's name
-     * @param sub           the {@code sub} the token must carry, or null when the claims alone tell
      * @param claims        claims the token must carry with these values
      * @param roles         the roles the account is given
      */
-    public record Account(String name, String sub, Map<String, String> claims, List<PrincipalKey> roles)
+    public record Account(String name, Map<String, String> claims, List<PrincipalKey> roles)
     {
         public Account
         {

@@ -153,7 +153,7 @@ public class JwtHandlerTest
         configurations.put( DEPLOYER_ACCOUNT + "claims.repository_id", "89012345" );
         configurations.put( DEPLOYER_ACCOUNT + "claims.environment", "production" );
         configurations.put( "serviceAccount.reader.issuer", "github" );
-        configurations.put( "serviceAccount.reader.sub", "repo:acme/docs:ref:refs/heads/main" );
+        configurations.put( "serviceAccount.reader.claims.sub", "repo:acme/docs:ref:refs/heads/main" );
         standardProviderConfig.activate( configurations );
 
         for ( final String name : new String[]{"deployer", "reader"} )
