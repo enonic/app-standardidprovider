@@ -69,7 +69,8 @@ class FederatedIssuerParserTest
     {
         assertNull( parse( github() ).getFirst().tokenHeader() );
         assertEquals( "X-Workload-Token", parse( with( "issuer.github.tokenHeader", "X-Workload-Token" ) ).getFirst().tokenHeader() );
-        assertNull( parse( with( "issuer.github.tokenHeader", "Authorization" ) ).getFirst().tokenHeader(), "the header a token arrives in anyway" );
+        assertNull( parse( with( "issuer.github.tokenHeader", "Authorization" ) ).getFirst().tokenHeader(),
+                    "the header a token arrives in anyway" );
     }
 
     @Test
