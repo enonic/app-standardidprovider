@@ -14,10 +14,9 @@ import com.enonic.xp.security.PrincipalKey;
  * @param issuer   the {@code iss} its tokens carry
  * @param jwksUri  where its signing keys are read
  * @param audience the audiences a token may be for
- * @param flow     the flow a virtual host must list for the entry to apply there, or null when it applies wherever autologin does
  * @param accounts the accounts its tokens may log in
  */
-public record FederatedIssuer(String name, String issuer, URI jwksUri, List<String> audience, String flow, List<Account> accounts)
+public record FederatedIssuer(String name, String issuer, URI jwksUri, List<String> audience, List<Account> accounts)
 {
     public FederatedIssuer
     {

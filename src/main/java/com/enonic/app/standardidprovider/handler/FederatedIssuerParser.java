@@ -35,7 +35,7 @@ final class FederatedIssuerParser
      */
     private static final Set<String> UNIDENTIFYING_CLAIMS = Set.of( "sub", "iss", "aud", "exp", "nbf", "iat", "jti" );
 
-    private static final Set<String> SETTINGS = Set.of( "issuer", "jwksUri", "audience", "flow" );
+    private static final Set<String> SETTINGS = Set.of( "issuer", "jwksUri", "audience" );
 
     private static final Set<PrincipalKey> UNGRANTABLE_ROLES = Set.of( RoleKeys.EVERYONE, RoleKeys.AUTHENTICATED );
 
@@ -82,8 +82,6 @@ final class FederatedIssuerParser
         final List<String> audience =
             Stream.of( required( properties, "audience" ).split( "," ) ).map( String::trim ).filter( value -> !value.isEmpty() ).toList();
         check( !audience.isEmpty(), "audience is empty" );
-        final String flow = properties.get( "flow" );
-        check( flow == null || NAME.matcher( flow ).matches(), "flow holds other than letters, digits, dashes and underscores" );
 
         final Map<String, String> subjects = new TreeMap<>();
         final Map<String, Map<String, String>> claims = new TreeMap<>();
@@ -131,7 +129,7 @@ final class FederatedIssuerParser
             .forEach( account -> check( subjects.containsKey( account ) || claims.containsKey( account ),
                                         "account [" + account + "] has roles and nothing a token must carry" ) );
 
-        return new FederatedIssuer( name, issuer, jwksUri, audience, flow, accounts );
+        return new FederatedIssuer( name, issuer, jwksUri, audience, accounts );
     }
 
     private static PrincipalKey role( final String value )

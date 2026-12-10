@@ -277,21 +277,6 @@ public class JwtHandlerTest
     }
 
     @Test
-    public void testIssuerWithAFlowLogsInOnlyWhereTheVhostListsIt()
-        throws Exception
-    {
-        configurations.put( GITHUB + "flow", "github" );
-        trustGithub();
-        final String token = TestHelper.generateIssuerToken( ISSUER, AUDIENCE, "repo:acme/site", production(), 300 );
-
-        assertFalse( login( token ), "a vhost that lists no flows" );
-        assertFalse( runFunction( "/test/autologin-test.js", "autoLoginWithFlows", token, "autologin" ).getValue( Boolean.class ) );
-        verify( securityService, never() ).authenticate( Mockito.any() );
-
-        assertTrue( runFunction( "/test/autologin-test.js", "autoLoginWithFlows", token, "autologin,github" ).getValue( Boolean.class ) );
-    }
-
-    @Test
     public void testATokenOfATrustedIssuerIsNotTakenForAnAccountsOwn()
         throws Exception
     {

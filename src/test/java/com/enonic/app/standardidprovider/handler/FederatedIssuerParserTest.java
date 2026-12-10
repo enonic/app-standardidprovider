@@ -10,7 +10,6 @@ import org.junit.jupiter.api.Test;
 import com.enonic.xp.security.PrincipalKey;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class FederatedIssuerParserTest
@@ -37,7 +36,6 @@ class FederatedIssuerParserTest
     void an_issuer_with_its_accounts()
     {
         final Map<String, String> configuration = github();
-        configuration.put( PREFIX + "github.flow", "github" );
         configuration.put( PREFIX + "github.account.reader.subject", "repo:acme/site:ref:refs/heads/main" );
         configuration.put( "idprovider.system.autologin.jwt.enabled", "true" );
         configuration.put( "idprovider.system.serviceAccount.github.issuer", "https://elsewhere.example.com" );
@@ -50,7 +48,6 @@ class FederatedIssuerParserTest
         assertEquals( "https://token.actions.githubusercontent.com", issuer.issuer() );
         assertEquals( URI.create( "https://token.actions.githubusercontent.com/.well-known/jwks" ), issuer.jwksUri() );
         assertEquals( List.of( "https://xp.example.com", "https://xp.example.com/admin" ), issuer.audience() );
-        assertEquals( "github", issuer.flow() );
         assertEquals( List.of( new FederatedIssuer.Account( "deployer", null,
                                                             Map.of( "repository_id", "89012345", "environment", "production" ),
                                                             List.of() ),
@@ -65,12 +62,6 @@ class FederatedIssuerParserTest
     }
 
     @Test
-    void a_flow_is_optional()
-    {
-        assertNull( parse( github() ).getFirst().flow() );
-    }
-
-    @Test
     void an_issuer_that_could_let_in_more_than_it_says_is_left_out()
     {
         assertIgnored( "jwksUri", "http://token.actions.githubusercontent.com/.well-known/jwks" );
@@ -79,7 +70,7 @@ class FederatedIssuerParserTest
         assertIgnored( "issuer", null );
         assertIgnored( "audience", null );
         assertIgnored( "audience", " , " );
-        assertIgnored( "flow", "a b" );
+        assertIgnored( "flow", "github" );
         assertIgnored( "account.deployer.claims.iss", "https://token.actions.githubusercontent.com" );
         assertIgnored( "account.deployer.claims.aud", "https://xp.example.com" );
         assertIgnored( "account.deployer.claims.sub", "repo:acme/site" );

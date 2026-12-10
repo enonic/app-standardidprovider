@@ -66,10 +66,9 @@ public class JwtHandler
      * the configuration names signed for a workload.
      *
      * @param jwtToken the bearer token of the request
-     * @param flows    the flows the virtual host lists for the id provider, empty when it lists none
      * @return whether the request is logged in
      */
-    public boolean verifyAndLogin( final String jwtToken, final List<String> flows )
+    public boolean verifyAndLogin( final String jwtToken )
     {
         final StandardProviderConfigService config = standardProviderConfigServiceSupplier.get();
         if ( !config.isAutologinJwtEnabled( IdProviderKey.system().toString() ) )
@@ -84,9 +83,7 @@ public class JwtHandler
             .toList();
         if ( !issuers.isEmpty() )
         {
-            return issuers.stream()
-                .filter( issuer -> issuer.flow() == null || flows.contains( issuer.flow() ) )
-                .anyMatch( issuer -> federatedLogin( issuer, decodedJwt ) );
+            return issuers.stream().anyMatch( issuer -> federatedLogin( issuer, decodedJwt ) );
         }
 
         final String kid = Objects.requireNonNull( decodedJwt.getKeyId() );

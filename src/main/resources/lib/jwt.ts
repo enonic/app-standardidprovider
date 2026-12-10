@@ -1,8 +1,7 @@
 /* global __ */
-export const bearerLogin = (jwtToken: string, flows: string[]) =>
+export const bearerLogin = (jwtToken: string) =>
     __.newBean<{
-        verifyAndLogin(jwtToken: string, flows: string[]): boolean;
+        verifyAndLogin(jwtToken: string): boolean;
     }>('com.enonic.app.standardidprovider.handler.JwtHandler').verifyAndLogin(
-        jwtToken,
-        flows
+        jwtToken
     );

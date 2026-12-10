@@ -36,10 +36,3 @@ exports.autoLoginBasicWithFlows = function (user, password, flows) {
     request.idProviderSettings = {flows: flows.split(','), audience: [], scopes: {}};
     return autoLoginLib.autoLogin(request);
 };
-
-exports.autoLoginWithFlows = function (jwtToken, flows) {
-    const helper = __.newBean('com.enonic.app.standardidprovider.handler.TestHelper');
-    const request = toJsRequest(helper.createPortalRequestWithBearerToken(jwtToken));
-    request.idProviderSettings = {flows: flows ? flows.split(',') : [], audience: [], scopes: {}};
-    return autoLoginLib.autoLogin(request);
-};

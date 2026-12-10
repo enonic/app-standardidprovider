@@ -45,7 +45,6 @@ serviceAccount.github.account.deployer.roles = role:system.admin
 | `issuer` | The `iss` claim of the tokens. A token with this issuer is checked by this entry alone. |
 | `jwksUri` | The `https` address of the issuer's keys. Keys are kept for an hour and read again, at most once a minute, when a token names a key that is not among them. |
 | `audience` | The `aud` claim a token must carry. Several values are separated by commas, and one of them is enough. |
-| `flow` | Optional. The entry then applies only on a vhost whose `system` id provider mapping lists this flow. |
 | `account.<login>.subject` | The `sub` claim of the tokens that log in the user `user:system:<login>`. |
 | `account.<login>.claims.<claim>` | A claim such a token must carry with this value. |
 | `account.<login>.roles` | Optional. The roles the account is given, separated by commas, such as `role:system.admin`. |
