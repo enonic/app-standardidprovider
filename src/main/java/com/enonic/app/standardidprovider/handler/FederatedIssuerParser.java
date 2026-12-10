@@ -45,10 +45,15 @@ final class FederatedIssuerParser
     private static final Set<String> UNIDENTIFYING_CLAIMS = Set.of( "iss", "aud", "exp", "nbf", "iat", "jti" );
 
     private static final Set<String> ISSUER_SETTINGS =
-        Set.of( "iss", "jwksUri", "caCertPath", "bearerTokenPath", "aud", "tokenHeader", "impersonateHeader", "impersonateUnknown" );
+        Set.of( "iss", "jwksUri", "caCertPath", "bearerTokenPath", "aud", "tokenHeader", "impersonateHeader", "impersonateClaim",
+                "impersonateUnknown" );
 
     private static final Set<String> ACCOUNT_SETTINGS =
         Set.of( "issuer", "roles" );
+
+    private static final Map<String, FederatedIssuer.Unknown> UNKNOWN =
+        Map.of( "refuse", FederatedIssuer.Unknown.REFUSE, "self", FederatedIssuer.Unknown.SELF, "transient",
+                FederatedIssuer.Unknown.TRANSIENT );
 
     private static final Set<PrincipalKey> UNGRANTABLE_ROLES = Set.of( RoleKeys.EVERYONE, RoleKeys.AUTHENTICATED );
 
@@ -130,11 +135,18 @@ final class FederatedIssuerParser
         check( impersonateHeader == null || isOwnHeader( impersonateHeader ) && !impersonateHeader.equalsIgnoreCase( tokenHeader ),
                "[" + impersonateHeader + "] cannot be the impersonateHeader" );
 
+        final String impersonateClaim = properties.get( "impersonateClaim" );
+        check( impersonateClaim == null || !impersonateClaim.isEmpty() && !UNIDENTIFYING_CLAIMS.contains( impersonateClaim ),
+               "[" + impersonateClaim + "] cannot be the impersonateClaim" );
+        check( impersonateClaim == null || impersonateHeader == null, "both impersonateHeader and impersonateClaim are set" );
+
+        final boolean impersonates = impersonateHeader != null || impersonateClaim != null;
         final String unknown = properties.get( "impersonateUnknown" );
-        check( unknown == null || impersonateHeader != null, "impersonateUnknown is set without an impersonateHeader" );
-        check( unknown == null || Set.of( "self", "refuse" ).contains( unknown ), "impersonateUnknown is neither self nor refuse" );
+        check( unknown == null || impersonates, "impersonateUnknown is set without an impersonateHeader or impersonateClaim" );
+        check( unknown == null || UNKNOWN.containsKey( unknown ), "impersonateUnknown is none of refuse, self and transient" );
+        final FederatedIssuer.Unknown whenUnknown = unknown == null ? FederatedIssuer.Unknown.REFUSE : UNKNOWN.get( unknown );
         final FederatedIssuer.Impersonation impersonation =
-            impersonateHeader == null ? null : new FederatedIssuer.Impersonation( impersonateHeader, !"self".equals( unknown ) );
+            impersonates ? new FederatedIssuer.Impersonation( impersonateHeader, impersonateClaim, whenUnknown ) : null;
 
         return new FederatedIssuer( name, iss, jwks, aud, tokenHeader, impersonation, List.of() );
     }

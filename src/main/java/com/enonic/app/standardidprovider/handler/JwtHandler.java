@@ -238,11 +238,16 @@ public class JwtHandler
         }
         final AuthenticationInfo own = withRoles( authenticationInfo, added );
         final FederatedIssuer.Impersonation impersonation = issuer.impersonation();
-        final String named = impersonation == null ? "" : header( impersonation.header() );
-        final AuthenticationInfo forUser = named.isEmpty() ? null : impersonate( own, named );
-        if ( forUser == null && !named.isEmpty() )
+        final boolean byClaim = impersonation != null && impersonation.claim() != null;
+        final String named = impersonation == null
+            ? ""
+            : byClaim ? Objects.requireNonNullElse( decodedJwt.getScalar( impersonation.claim() ), "" ) : header( impersonation.header() );
+        final AuthenticationInfo forUser = named.isEmpty()
+            ? null
+            : impersonate( own, namedKey( named, byClaim ), impersonation.unknown() == FederatedIssuer.Unknown.TRANSIENT );
+        if ( forUser == null && ( byClaim || !named.isEmpty() ) )
         {
-            if ( impersonation.refuseUnknown() )
+            if ( impersonation.unknown() != FederatedIssuer.Unknown.SELF )
             {
                 return "[" + userKey + "] names [" + named + "], who is no user that can be logged in";
             }
@@ -346,12 +351,20 @@ public class JwtHandler
      * The login of the user a request names, with the authority of the service account and the account as the actor,
      * so the audit log says who the call was for and who made it.
      *
-     * @return null when the name is no key of a user that can be logged in
+     * @param recordless whether a user without a record is logged in all the same, and gets none
+     * @return null when the key is none of a user that can be logged in
      */
-    private AuthenticationInfo impersonate( final AuthenticationInfo account, final String named )
+    private AuthenticationInfo impersonate( final AuthenticationInfo account, final PrincipalKey key, final boolean recordless )
     {
+        if ( key == null || !key.isUser() || key.equals( PrincipalKey.ofSuperUser() ) || key.equals( PrincipalKey.ofAnonymous() ) )
+        {
+            return null;
+        }
         final PrincipalKey accountKey = account.getUser().getKey();
-        final User user = namedUser( named );
+        final User stored = findUser( key.toString() );
+        final User user = stored != null || !recordless
+            ? stored
+            : User.create().key( key ).login( key.getId() ).displayName( key.getId() ).build();
         if ( user == null || user.isDisabled() )
         {
             return null;
@@ -359,24 +372,27 @@ public class JwtHandler
         LOG.debug( "[{}] acts for [{}]", accountKey, user.getKey() );
         return AuthenticationInfo.create()
             .user( user )
-            .principals( account.getPrincipals().stream().filter( key -> key.isRole() || key.isGroup() ).toList() )
+            .principals( account.getPrincipals().stream().filter( principal -> principal.isRole() || principal.isGroup() ).toList() )
             .actor( accountKey )
             .build();
     }
 
-    private User namedUser( final String userKey )
+    /**
+     * The key a request names a user by. A header holds the key in full. A claim may hold a bare login instead, such
+     * as an email address, which is one of the {@code system} id provider.
+     */
+    private static PrincipalKey namedKey( final String named, final boolean loginAllowed )
     {
-        final PrincipalKey key;
         try
         {
-            key = PrincipalKey.from( userKey );
+            return loginAllowed && named.indexOf( ':' ) < 0
+                ? PrincipalKey.ofUser( IdProviderKey.system(), named )
+                : PrincipalKey.from( named );
         }
         catch ( IllegalArgumentException e )
         {
             return null;
         }
-        final boolean reserved = key.equals( PrincipalKey.ofSuperUser() ) || key.equals( PrincipalKey.ofAnonymous() );
-        return key.isUser() && !reserved ? findUser( key.toString() ) : null;
     }
 
     private User findUser( String userKey )

@@ -110,16 +110,40 @@ class FederatedIssuerParserTest
         assertNull( parse( configuration ).getFirst().impersonation() );
 
         configuration.put( "issuer.github.impersonateHeader", "X-On-Behalf-Of" );
-        assertEquals( new FederatedIssuer.Impersonation( "X-On-Behalf-Of", true ), parse( configuration ).getFirst().impersonation() );
+        assertEquals( new FederatedIssuer.Impersonation( "X-On-Behalf-Of", null, FederatedIssuer.Unknown.REFUSE ),
+                      parse( configuration ).getFirst().impersonation() );
 
         configuration.put( "issuer.github.impersonateUnknown", "self" );
-        assertEquals( new FederatedIssuer.Impersonation( "X-On-Behalf-Of", false ), parse( configuration ).getFirst().impersonation() );
+        assertEquals( new FederatedIssuer.Impersonation( "X-On-Behalf-Of", null, FederatedIssuer.Unknown.SELF ),
+                      parse( configuration ).getFirst().impersonation() );
 
         configuration.put( "issuer.github.impersonateUnknown", "refuse" );
-        assertEquals( new FederatedIssuer.Impersonation( "X-On-Behalf-Of", true ), parse( configuration ).getFirst().impersonation() );
+        assertEquals( new FederatedIssuer.Impersonation( "X-On-Behalf-Of", null, FederatedIssuer.Unknown.REFUSE ),
+                      parse( configuration ).getFirst().impersonation() );
 
         configuration.put( "issuer.github.impersonateUnknown", "true" );
         assertTrue( parse( configuration ).isEmpty() );
+    }
+
+    @Test
+    void an_issuer_whose_tokens_name_the_user_to_act_for()
+    {
+        final Map<String, String> configuration = github();
+        configuration.put( "issuer.github.impersonateClaim", "email" );
+        assertEquals( new FederatedIssuer.Impersonation( null, "email", FederatedIssuer.Unknown.REFUSE ),
+                      parse( configuration ).getFirst().impersonation() );
+
+        configuration.put( "issuer.github.impersonateUnknown", "transient" );
+        assertEquals( new FederatedIssuer.Impersonation( null, "email", FederatedIssuer.Unknown.TRANSIENT ),
+                      parse( configuration ).getFirst().impersonation() );
+
+        configuration.put( "issuer.github.impersonateHeader", "X-On-Behalf-Of" );
+        assertTrue( parse( configuration ).isEmpty(), "a header and a claim" );
+
+        for ( final String claim : new String[]{"", "iss", "aud", "exp", "nbf", "iat", "jti"} )
+        {
+            assertNoIssuer( "issuer.github.impersonateClaim", claim );
+        }
     }
 
     @Test

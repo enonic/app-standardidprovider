@@ -54,7 +54,8 @@ user.reader.claims.sub = repo:acme/docs:ref:refs/heads/main
 | `caCertPath` | Optional. The full path of a file of certificates, in PEM, that sign the certificate of `jwksUri`, for an address whose certificate is not one any client trusts. Only these are then trusted for it. |
 | `bearerTokenPath` | Optional. The full path of a file of the token `jwksUri` is read with, for an address that does not answer just anyone. The file is read each time the keys are. |
 | `impersonateHeader` | Optional. The issuer's accounts may then act for a user, named by key in that header. |
-| `impersonateUnknown` | Optional, with `impersonateHeader`. `refuse`, the default: a request that names no user who can be logged in is not logged in. `self`: the account then acts for itself. |
+| `impersonateClaim` | Optional, instead of `impersonateHeader`. A request is then for the user this claim of the token names. |
+| `impersonateUnknown` | Optional, with either of the two. What becomes of a request that names a user without a record. `refuse`, the default: it is not logged in. `self`: the account acts for itself. `transient`: it is logged in as the named user, who gets no record. |
 | `aud` | The `aud` claim a token must carry. Several values are separated by commas, and one of them is enough. |
 | `tokenHeader` | Optional, `Authorization` by default, where the token is a bearer token. Another header is for a proxy on the way that keeps `Authorization` to itself: the issuer's tokens are then read from that header alone, as the bare token. A token there that matches no account is logged at debug level only, as a proxy may put one on every user's request. |
 
@@ -98,6 +99,35 @@ is absent, the account acts for itself. When it holds no key of a user who can l
 is not logged in, unless `impersonateUnknown = self`: the account then acts for itself. `su` and `anonymous`
 are never acted for, and the header cannot be `Authorization` or the `tokenHeader`. Every account of
 the issuer has the leave: accounts that should not have it belong to an issuer without the header.
+
+With `impersonateUnknown = transient`, a user key without a record is logged in all the same, with the
+part after the last `:` as login and display name. Nothing is stored: the user is not shown in Users
+and cannot be given roles of their own, while the audit log and what the user creates carry the key.
+A disabled user is refused whatever the setting.
+
+#### The user in the token
+
+```properties
+issuer.iap.iss = https://cloud.google.com/iap
+issuer.iap.jwksUri = https://www.gstatic.com/iap/verify/public_key-jwk
+issuer.iap.aud = /projects/123456789/global/backendServices/987654321
+issuer.iap.tokenHeader = x-goog-iap-jwt-assertion
+issuer.iap.impersonateClaim = email
+issuer.iap.impersonateUnknown = transient
+
+user.operators.issuer = iap
+user.operators.claims.hd = example.com
+user.operators.roles = role:system.admin, role:system.admin.login
+```
+
+With `impersonateClaim`, the token itself says who the request is for, as the token a proxy such as
+Google's Identity-Aware Proxy adds to the requests of the people it lets through. Above, everyone of
+`example.com` who passes the proxy is logged in as `user:system:<email>`, with the roles of `operators`
+and `operators` as the actor, and no user but `operators` is stored. The claim holds a user key, or a
+login, which is then one of `system`. A token without the claim, or with a value that is no name of a
+user, is refused, unless `impersonateUnknown = self`. An issuer has the header or the claim, not both.
+Whoever the issuer signs such a token for gets the account's roles, so the conditions of the account
+and the issuer's audience are all that stand between a token and those roles.
 
 ### GitHub Actions
 

@@ -45,14 +45,33 @@ public record FederatedIssuer(String name, String iss, JwksSource jwks, List<Str
     }
 
     /**
-     * The leave of an issuer's accounts to act for a user: a request names the user by key in a header, and is logged
-     * in as that user with the account's authority and the account as the actor.
+     * The leave of an issuer's accounts to act for a user: a request names the user, by key in a header or in a claim
+     * of its token, and is logged in as that user with the account's authority and the account as the actor.
      *
-     * @param header        the header that names the user
-     * @param refuseUnknown whether a request that names no user who can be logged in is refused; otherwise the account
-     *                      acts for itself
+     * @param header  the header that names the user, or null when a claim does
+     * @param claim   the claim that names the user, or null when a header does
+     * @param unknown what becomes of a request that names no user with a record
      */
-    public record Impersonation(String header, boolean refuseUnknown)
+    public record Impersonation(String header, String claim, Unknown unknown)
     {
+    }
+
+    /**
+     * What becomes of a request that names a user without a record.
+     */
+    public enum Unknown
+    {
+        /**
+         * The request is not logged in.
+         */
+        REFUSE,
+        /**
+         * The account acts for itself.
+         */
+        SELF,
+        /**
+         * The request is logged in as the named user, who gets no record.
+         */
+        TRANSIENT
     }
 }

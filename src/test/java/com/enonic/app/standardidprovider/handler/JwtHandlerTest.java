@@ -468,6 +468,126 @@ public class JwtHandlerTest
         assertTrue( login( token ), "a request that names no one is the account's own" );
     }
 
+    private void actsForTheUserOfAClaim( final String unknown )
+    {
+        configurations.put( "issuer.github.impersonateClaim", "email" );
+        if ( unknown != null )
+        {
+            configurations.put( "issuer.github.impersonateUnknown", unknown );
+        }
+        trustGithub();
+
+        final User deployer = User.create().key( DEPLOYER ).displayName( "deployer" ).login( "deployer" ).build();
+        Mockito.when( securityService.authenticate( Mockito.any( AuthenticationToken.class ) ) )
+            .thenReturn( AuthenticationInfo.create().user( deployer ).principals( RoleKeys.ADMIN, RoleKeys.AUTHENTICATED ).build() );
+        Mockito.<Optional<? extends Principal>>when( securityService.getPrincipal( Mockito.any( PrincipalKey.class ) ) )
+            .thenReturn( Optional.empty() );
+        Mockito.<Optional<? extends Principal>>when( securityService.getPrincipal( DEPLOYER ) ).thenReturn( Optional.of( deployer ) );
+    }
+
+    private String tokenNaming( final Object email )
+        throws Exception
+    {
+        final Map<String, Object> claims = new HashMap<>( production() );
+        if ( email != null )
+        {
+            claims.put( "email", email );
+        }
+        return TestHelper.generateIssuerToken( ISSUER, AUDIENCE, "repo:acme/site", claims, 300 );
+    }
+
+    @Test
+    public void testATokenNamesAUserWithoutARecordWhoIsLoggedInWhenTheIssuerSaysSo()
+        throws Exception
+    {
+        actsForTheUserOfAClaim( "transient" );
+
+        assertTrue( login( tokenNaming( "alice@example.com" ) ) );
+
+        final AuthenticationInfo info = ContextAccessor.current().getLocalScope().getAttribute( AuthenticationInfo.class );
+        assertEquals( PrincipalKey.from( "user:system:alice@example.com" ), info.getUser().getKey() );
+        assertEquals( "alice@example.com", info.getUser().getLogin() );
+        assertEquals( DEPLOYER, info.getActor() );
+        assertTrue( info.hasRole( RoleKeys.ADMIN ) );
+        Mockito.verify( securityService, Mockito.never() ).createUser( Mockito.any() );
+    }
+
+    @Test
+    public void testATokenNamesAUserByKeyOrByLogin()
+        throws Exception
+    {
+        actsForTheUserOfAClaim( null );
+        final User alice = User.create().key( ALICE ).displayName( "Alice" ).login( "alice" ).build();
+        Mockito.<Optional<? extends Principal>>when( securityService.getPrincipal( ALICE ) ).thenReturn( Optional.of( alice ) );
+        final PrincipalKey carol = PrincipalKey.from( "user:system:carol" );
+        Mockito.<Optional<? extends Principal>>when( securityService.getPrincipal( carol ) )
+            .thenReturn( Optional.of( User.create().key( carol ).displayName( "Carol" ).login( "carol" ).build() ) );
+
+        assertTrue( login( tokenNaming( "user:enonic-cloud:alice" ) ) );
+        assertEquals( ALICE, ContextAccessor.current().getLocalScope().getAttribute( AuthenticationInfo.class ).getUser().getKey() );
+
+        assertTrue( login( tokenNaming( "carol" ) ) );
+        assertEquals( carol, ContextAccessor.current().getLocalScope().getAttribute( AuthenticationInfo.class ).getUser().getKey() );
+    }
+
+    @Test
+    public void testATokenThatNamesNoUserWithARecordIsRefusedUnlessTheIssuerSaysOtherwise()
+        throws Exception
+    {
+        actsForTheUserOfAClaim( null );
+
+        assertFalse( login( tokenNaming( "alice@example.com" ) ) );
+        assertFalse( login( tokenNaming( null ) ), "a token without the claim" );
+        assertNull( ContextAccessor.current().getLocalScope().getAttribute( AuthenticationInfo.class ) );
+    }
+
+    @Test
+    public void testATokenNeverNamesAReservedOrDisabledUserOrOneWithNoName()
+        throws Exception
+    {
+        actsForTheUserOfAClaim( "transient" );
+        final PrincipalKey gone = PrincipalKey.from( "user:system:gone@example.com" );
+        final User disabled = User.create().key( gone ).displayName( "Gone" ).login( "gone@example.com" ).disabled( true ).build();
+        Mockito.<Optional<? extends Principal>>when( securityService.getPrincipal( gone ) ).thenReturn( Optional.of( disabled ) );
+
+        final Object[] names =
+            {"su", "anonymous", "user:system:su", "role:system.admin", "a b", "a/b", "gone@example.com", List.of( "a" ), null};
+        for ( final Object name : names )
+        {
+            assertFalse( login( tokenNaming( name ) ), String.valueOf( name ) );
+            assertNull( ContextAccessor.current().getLocalScope().getAttribute( AuthenticationInfo.class ), String.valueOf( name ) );
+        }
+    }
+
+    @Test
+    public void testAnAccountActsForItselfWhenItsTokenNamesNoOneAndTheIssuerSaysSo()
+        throws Exception
+    {
+        actsForTheUserOfAClaim( "self" );
+
+        assertTrue( login( tokenNaming( null ) ) );
+        final AuthenticationInfo info = ContextAccessor.current().getLocalScope().getAttribute( AuthenticationInfo.class );
+        assertEquals( DEPLOYER, info.getUser().getKey() );
+        assertNull( info.getActor() );
+    }
+
+    @Test
+    public void testAHeaderNamesAUserWithoutARecordWhoIsLoggedInWhenTheIssuerSaysSo()
+        throws Exception
+    {
+        configurations.put( "issuer.github.impersonateUnknown", "transient" );
+        mayActForUsers();
+        final PrincipalKey bob = PrincipalKey.from( "user:enonic-cloud:bob" );
+        Mockito.<Optional<? extends Principal>>when( securityService.getPrincipal( bob ) ).thenReturn( Optional.empty() );
+
+        final AuthenticationInfo info = loginOnBehalfOf( "user:enonic-cloud:bob" );
+        assertEquals( bob, info.getUser().getKey() );
+        assertEquals( DEPLOYER, info.getActor() );
+
+        this.portalRequest.getHeaders().put( "x-on-behalf-of", "bob" );
+        assertFalse( login( TestHelper.generateIssuerToken( ISSUER, AUDIENCE, "repo:acme/site", production(), 300 ) ), "no key" );
+    }
+
     @Test
     public void testAnAccountCannotActForTheSuperUser()
         throws Exception
