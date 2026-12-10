@@ -86,7 +86,7 @@ public class JwtHandlerTest
 
         jwksService = Mockito.mock( JwksService.class );
         Mockito.when( jwksService.getKey( Mockito.any(), Mockito.any() ) ).thenReturn( Optional.empty() );
-        Mockito.when( jwksService.getKey( URI.create( JWKS_URI ), TestHelper.KID ) )
+        Mockito.when( jwksService.getKey( new JwksSource( URI.create( JWKS_URI ), null, null ), TestHelper.KID ) )
             .thenReturn( Optional.of( RSAKeyHelper.getPublicKey( TestHelper.ENCODED_PUBLIC_KEY ) ) );
         addService( JwksService.class, jwksService );
 
@@ -273,7 +273,8 @@ public class JwtHandlerTest
         throws Exception
     {
         trustGithub();
-        Mockito.when( jwksService.getKey( URI.create( JWKS_URI ), TestHelper.KID ) ).thenReturn( Optional.empty() );
+        Mockito.when( jwksService.getKey( new JwksSource( URI.create( JWKS_URI ), null, null ), TestHelper.KID ) )
+            .thenReturn( Optional.empty() );
 
         assertFalse( login( TestHelper.generateIssuerToken( ISSUER, AUDIENCE, "repo:acme/site", production(), 300 ) ) );
         verify( securityService, never() ).authenticate( Mockito.any() );

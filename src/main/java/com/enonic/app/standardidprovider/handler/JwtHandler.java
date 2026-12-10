@@ -186,7 +186,7 @@ public class JwtHandler
         {
             return "the token is not signed with RS256 by a key it names";
         }
-        final Optional<RSAPublicKey> key = jwksServiceSupplier.get().getKey( issuer.jwksUri(), decodedJwt.getKeyId() );
+        final Optional<RSAPublicKey> key = jwksServiceSupplier.get().getKey( issuer.jwks(), decodedJwt.getKeyId() );
         if ( key.isEmpty() )
         {
             return "the issuer publishes no key the token names";

@@ -1,6 +1,7 @@
 package com.enonic.app.standardidprovider.handler;
 
 import java.net.URI;
+import java.nio.file.Path;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -55,7 +56,8 @@ class FederatedIssuerParserTest
         final FederatedIssuer issuer = issuers.getFirst();
         assertEquals( "github", issuer.name() );
         assertEquals( "https://token.actions.githubusercontent.com", issuer.iss() );
-        assertEquals( URI.create( "https://token.actions.githubusercontent.com/.well-known/jwks" ), issuer.jwksUri() );
+        assertEquals( new JwksSource( URI.create( "https://token.actions.githubusercontent.com/.well-known/jwks" ), null, null ),
+                      issuer.jwks() );
         assertEquals( List.of( "https://xp.example.com", "https://xp.example.com/admin" ), issuer.aud() );
         assertEquals( List.of( new FederatedIssuer.Account( "deployer", null,
                                                             Map.of( "repository_id", "89012345", "environment", "production" ),
@@ -71,6 +73,19 @@ class FederatedIssuerParserTest
         assertEquals( "X-Workload-Token", parse( with( "issuer.github.tokenHeader", "X-Workload-Token" ) ).getFirst().tokenHeader() );
         assertNull( parse( with( "issuer.github.tokenHeader", "Authorization" ) ).getFirst().tokenHeader(),
                     "the header a token arrives in anyway" );
+    }
+
+    @Test
+    void an_issuer_whose_keys_take_a_certificate_and_a_token_to_read()
+    {
+        final Map<String, String> configuration = github();
+        configuration.put( "issuer.github.caCertPath", "/var/run/secrets/ca.crt" );
+        configuration.put( "issuer.github.bearerTokenPath", "/var/run/secrets/token" );
+
+        final JwksSource jwks = parse( configuration ).getFirst().jwks();
+
+        assertEquals( Path.of( "/var/run/secrets/ca.crt" ), jwks.caCertPath() );
+        assertEquals( Path.of( "/var/run/secrets/token" ), jwks.bearerTokenPath() );
     }
 
     @Test
@@ -108,6 +123,9 @@ class FederatedIssuerParserTest
         assertNoIssuer( "issuer.github.jwksUri", "http://token.actions.githubusercontent.com/.well-known/jwks" );
         assertNoIssuer( "issuer.github.jwksUri", "not a url" );
         assertNoIssuer( "issuer.github.jwksUri", null );
+        assertNoIssuer( "issuer.github.caCertPath", "ca.crt" );
+        assertNoIssuer( "issuer.github.caCertPath", "" );
+        assertNoIssuer( "issuer.github.bearerTokenPath", "../token" );
         assertNoIssuer( "issuer.github.iss", null );
         assertNoIssuer( "issuer.github.aud", null );
         assertNoIssuer( "issuer.github.aud", " , " );

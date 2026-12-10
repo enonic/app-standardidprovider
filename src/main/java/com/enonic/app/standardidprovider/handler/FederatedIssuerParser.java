@@ -2,6 +2,8 @@ package com.enonic.app.standardidprovider.handler;
 
 import java.net.URI;
 import java.net.URISyntaxException;
+import java.nio.file.InvalidPathException;
+import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
@@ -43,7 +45,7 @@ final class FederatedIssuerParser
      */
     private static final Set<String> UNIDENTIFYING_CLAIMS = Set.of( "sub", "iss", "aud", "exp", "nbf", "iat", "jti" );
 
-    private static final Set<String> ISSUER_SETTINGS = Set.of( "iss", "jwksUri", "aud", "tokenHeader" );
+    private static final Set<String> ISSUER_SETTINGS = Set.of( "iss", "jwksUri", "caCertPath", "bearerTokenPath", "aud", "tokenHeader" );
 
     private static final Set<String> ACCOUNT_SETTINGS =
         Set.of( "issuer", "sub", "roles", "impersonate.header", "impersonate.idProvider" );
@@ -84,7 +86,7 @@ final class FederatedIssuerParser
 
         return issuers.values()
             .stream()
-            .map( issuer -> new FederatedIssuer( issuer.name(), issuer.iss(), issuer.jwksUri(), issuer.aud(), issuer.tokenHeader(),
+            .map( issuer -> new FederatedIssuer( issuer.name(), issuer.iss(), issuer.jwks(), issuer.aud(), issuer.tokenHeader(),
                                                  accounts.getOrDefault( issuer.name(), List.of() ) ) )
             .toList();
     }
@@ -114,6 +116,7 @@ final class FederatedIssuerParser
 
         final String iss = required( properties, "iss" );
         final URI jwksUri = httpsUri( required( properties, "jwksUri" ) );
+        final JwksSource jwks = new JwksSource( jwksUri, path( properties, "caCertPath" ), path( properties, "bearerTokenPath" ) );
         final List<String> aud =
             Stream.of( required( properties, "aud" ).split( "," ) ).map( String::trim ).filter( value -> !value.isEmpty() ).toList();
         check( !aud.isEmpty(), "aud is empty" );
@@ -122,7 +125,7 @@ final class FederatedIssuerParser
         final String tokenHeader = "authorization".equalsIgnoreCase( header ) ? null : header;
         check( tokenHeader == null || HEADER_NAME.matcher( tokenHeader ).matches(), "[" + tokenHeader + "] cannot be the tokenHeader" );
 
-        return new FederatedIssuer( name, iss, jwksUri, aud, tokenHeader, List.of() );
+        return new FederatedIssuer( name, iss, jwks, aud, tokenHeader, List.of() );
     }
 
     private static FederatedIssuer.Account account( final String name, final Map<String, String> properties )
@@ -200,6 +203,26 @@ final class FederatedIssuerParser
         final String value = properties.get( key );
         check( value != null && !value.isEmpty(), key + " is not set" );
         return value;
+    }
+
+    private static Path path( final Map<String, String> properties, final String key )
+    {
+        final String value = properties.get( key );
+        if ( value == null )
+        {
+            return null;
+        }
+        Path path = null;
+        try
+        {
+            path = Path.of( value );
+        }
+        catch ( InvalidPathException e )
+        {
+            LOG.debug( "Not a path [{}]", value );
+        }
+        check( path != null && path.isAbsolute(), key + " is not the full path of a file" );
+        return path;
     }
 
     private static URI httpsUri( final String value )

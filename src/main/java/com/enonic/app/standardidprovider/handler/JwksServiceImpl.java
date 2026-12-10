@@ -3,12 +3,16 @@ package com.enonic.app.standardidprovider.handler;
 import java.io.IOException;
 import java.io.InputStream;
 import java.math.BigInteger;
-import java.net.URI;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.security.GeneralSecurityException;
 import java.security.KeyFactory;
+import java.security.KeyStore;
+import java.security.cert.Certificate;
+import java.security.cert.CertificateFactory;
 import java.security.interfaces.RSAPublicKey;
 import java.security.spec.RSAPublicKeySpec;
 import java.time.Clock;
@@ -19,6 +23,9 @@ import java.util.HashMap;
 import java.util.Map;
 import java.util.Optional;
 import java.util.concurrent.ConcurrentHashMap;
+
+import javax.net.ssl.SSLContext;
+import javax.net.ssl.TrustManagerFactory;
 
 import org.osgi.service.component.annotations.Activate;
 import org.osgi.service.component.annotations.Component;
@@ -49,7 +56,7 @@ public class JwksServiceImpl
 
     private static final ObjectMapper MAPPER = new ObjectMapper();
 
-    private final Map<URI, Keys> cache = new ConcurrentHashMap<>();
+    private final Map<JwksSource, Keys> cache = new ConcurrentHashMap<>();
 
     private final Fetcher fetcher;
 
@@ -68,9 +75,9 @@ public class JwksServiceImpl
     }
 
     @Override
-    public Optional<RSAPublicKey> getKey( final URI jwksUri, final String keyId )
+    public Optional<RSAPublicKey> getKey( final JwksSource source, final String keyId )
     {
-        final Keys keys = cache.compute( jwksUri, ( uri, held ) -> {
+        final Keys keys = cache.compute( source, ( key, held ) -> {
             final Instant now = clock.instant();
             final boolean fresh = held != null && now.isBefore( held.readAt.plus( KEEP ) );
             final boolean mayRetry = held == null || !now.isBefore( held.readAt.plus( RETRY ) );
@@ -78,20 +85,20 @@ public class JwksServiceImpl
             {
                 return held;
             }
-            return mayRetry ? read( uri, now ) : held;
+            return mayRetry ? read( key, now ) : held;
         } );
         return Optional.ofNullable( keys.byId.get( keyId ) );
     }
 
-    private Keys read( final URI jwksUri, final Instant now )
+    private Keys read( final JwksSource source, final Instant now )
     {
         try
         {
-            return new Keys( parse( fetcher.fetch( jwksUri ) ), now );
+            return new Keys( parse( fetcher.fetch( source ) ), now );
         }
         catch ( IOException | RuntimeException e )
         {
-            LOG.warn( "Cannot read the keys at [{}]: {}", jwksUri, e.getMessage() );
+            LOG.warn( "Cannot read the keys at [{}]: {}", source.uri(), e.getMessage() );
             return new Keys( Map.of(), now );
         }
     }
@@ -123,15 +130,33 @@ public class JwksServiceImpl
         return Map.copyOf( keys );
     }
 
-    private static byte[] fetch( final URI jwksUri )
+    /**
+     * Reads the keys. The files a source names are read each time: a mounted token is replaced as it nears its expiry.
+     */
+    static byte[] fetch( final JwksSource source )
         throws IOException
     {
-        final HttpRequest request = HttpRequest.newBuilder( jwksUri )
+        final HttpRequest.Builder requestBuilder = HttpRequest.newBuilder( source.uri() )
             .timeout( TIMEOUT )
             .header( "Accept", "application/jwk-set+json, application/json" )
-            .GET()
-            .build();
-        try (HttpClient client = HttpClient.newBuilder().connectTimeout( TIMEOUT ).followRedirects( HttpClient.Redirect.NEVER ).build())
+            .GET();
+        if ( source.bearerTokenPath() != null )
+        {
+            final String token = Files.readString( source.bearerTokenPath() ).trim();
+            if ( token.isEmpty() || !token.chars().allMatch( c -> c > ' ' && c < 127 ) )
+            {
+                throw new IOException( "[" + source.bearerTokenPath() + "] holds no token" );
+            }
+            requestBuilder.header( "Authorization", "Bearer " + token );
+        }
+        final HttpRequest request = requestBuilder.build();
+        final HttpClient.Builder clientBuilder =
+            HttpClient.newBuilder().connectTimeout( TIMEOUT ).followRedirects( HttpClient.Redirect.NEVER );
+        if ( source.caCertPath() != null )
+        {
+            clientBuilder.sslContext( trusting( source.caCertPath() ) );
+        }
+        try (HttpClient client = clientBuilder.build())
         {
             final HttpResponse<InputStream> response = client.send( request, HttpResponse.BodyHandlers.ofInputStream() );
             try (InputStream body = response.body())
@@ -155,10 +180,41 @@ public class JwksServiceImpl
         }
     }
 
+    /**
+     * A TLS context that trusts the certificates of a file and no others.
+     */
+    private static SSLContext trusting( final Path caCertPath )
+        throws IOException
+    {
+        try (InputStream in = Files.newInputStream( caCertPath ))
+        {
+            final KeyStore trusted = KeyStore.getInstance( KeyStore.getDefaultType() );
+            trusted.load( null, null );
+            int index = 0;
+            for ( final Certificate certificate : CertificateFactory.getInstance( "X.509" ).generateCertificates( in ) )
+            {
+                trusted.setCertificateEntry( "ca-" + index++, certificate );
+            }
+            if ( index == 0 )
+            {
+                throw new IOException( "[" + caCertPath + "] holds no certificate" );
+            }
+            final TrustManagerFactory trustManagers = TrustManagerFactory.getInstance( TrustManagerFactory.getDefaultAlgorithm() );
+            trustManagers.init( trusted );
+            final SSLContext context = SSLContext.getInstance( "TLS" );
+            context.init( null, trustManagers.getTrustManagers(), null );
+            return context;
+        }
+        catch ( GeneralSecurityException e )
+        {
+            throw new IOException( "[" + caCertPath + "] cannot be trusted: " + e.getMessage(), e );
+        }
+    }
+
     @FunctionalInterface
     interface Fetcher
     {
-        byte[] fetch( URI jwksUri )
+        byte[] fetch( JwksSource source )
             throws IOException;
     }
 

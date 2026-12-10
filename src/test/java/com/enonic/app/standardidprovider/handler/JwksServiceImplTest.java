@@ -19,7 +19,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class JwksServiceImplTest
 {
-    private static final URI JWKS = URI.create( "https://issuer.example.com/jwks" );
+    private static final JwksSource JWKS = new JwksSource( URI.create( "https://issuer.example.com/jwks" ), null, null );
 
     private static final RSAPublicKey KEY = RSAKeyHelper.getPublicKey( TestHelper.ENCODED_PUBLIC_KEY );
 

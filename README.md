@@ -51,6 +51,8 @@ serviceAccount.reader.sub = repo:acme/docs:ref:refs/heads/main
 |---|---|
 | `iss` | The `iss` claim of the tokens, exactly as they carry it. A token with this issuer is checked as this issuer's alone. |
 | `jwksUri` | The `https` address of the issuer's keys. Keys are kept for an hour and read again, at most once a minute, when a token names a key that is not among them. |
+| `caCertPath` | Optional. The full path of a file of certificates, in PEM, that sign the certificate of `jwksUri`, for an address whose certificate is not one any client trusts. Only these are then trusted for it. |
+| `bearerTokenPath` | Optional. The full path of a file of the token `jwksUri` is read with, for an address that does not answer just anyone. The file is read each time the keys are. |
 | `aud` | The `aud` claim a token must carry. Several values are separated by commas, and one of them is enough. |
 | `tokenHeader` | Optional, `Authorization` by default, where the token is a bearer token. Another header is for a proxy on the way that keeps `Authorization` to itself: the issuer's tokens are then read from that header alone, as the bare token. |
 
