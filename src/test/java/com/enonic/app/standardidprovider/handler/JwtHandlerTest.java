@@ -393,7 +393,7 @@ public class JwtHandlerTest
 
     private void mayActForUsers()
     {
-        configurations.put( "issuer.github.impersonateHeader", "X-On-Behalf-Of" );
+        configurations.put( "issuer.github.impersonate.header", "X-On-Behalf-Of" );
         trustGithub();
 
         final User deployer = User.create().key( DEPLOYER ).displayName( "deployer" ).login( "deployer" ).build();
@@ -429,7 +429,7 @@ public class JwtHandlerTest
     public void testAnAccountActsForItselfWhenItNamesNoOneWhoCanBeLoggedInAndTheIssuerSaysSo()
         throws Exception
     {
-        configurations.put( "issuer.github.impersonateUnknown", "self" );
+        configurations.put( "issuer.github.impersonate.unknown", "self" );
         mayActForUsers();
         Mockito.<Optional<? extends Principal>>when( securityService.getPrincipal( Mockito.any( PrincipalKey.class ) ) )
             .thenReturn( Optional.empty() );
@@ -470,10 +470,10 @@ public class JwtHandlerTest
 
     private void actsForTheUserOfAClaim( final String unknown )
     {
-        configurations.put( "issuer.github.impersonateClaim", "email" );
+        configurations.put( "issuer.github.impersonate.claim", "email" );
         if ( unknown != null )
         {
-            configurations.put( "issuer.github.impersonateUnknown", unknown );
+            configurations.put( "issuer.github.impersonate.unknown", unknown );
         }
         trustGithub();
 
@@ -575,7 +575,7 @@ public class JwtHandlerTest
     public void testAHeaderNamesAUserWithoutARecordWhoIsLoggedInWhenTheIssuerSaysSo()
         throws Exception
     {
-        configurations.put( "issuer.github.impersonateUnknown", "transient" );
+        configurations.put( "issuer.github.impersonate.unknown", "transient" );
         mayActForUsers();
         final PrincipalKey bob = PrincipalKey.from( "user:enonic-cloud:bob" );
         Mockito.<Optional<? extends Principal>>when( securityService.getPrincipal( bob ) ).thenReturn( Optional.empty() );
@@ -592,7 +592,7 @@ public class JwtHandlerTest
     public void testAnAccountCannotActForTheSuperUser()
         throws Exception
     {
-        configurations.put( "issuer.github.impersonateUnknown", "self" );
+        configurations.put( "issuer.github.impersonate.unknown", "self" );
         mayActForUsers();
         Mockito.<Optional<? extends Principal>>when( securityService.getPrincipal( PrincipalKey.ofSuperUser() ) )
             .thenReturn( Optional.of( User.create().key( PrincipalKey.ofSuperUser() ).displayName( "su" ).login( "su" ).build() ) );
