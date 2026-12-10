@@ -26,15 +26,20 @@ autologin (service accounts) and logout stay off on that vhost.
 A service account is a user of the `system` id provider. It logs in with a token it signs with its own
 key, or with a token signed by an issuer listed in `com.enonic.xp.app.standardidprovider.cfg`, such as
 the OpenID Connect token of a GitHub Actions job. No key is stored for an account that logs in by an
-issuer's token.
+issuer's token. The settings are those of `serviceAccount` in the Enonic Cloud id provider.
 
 ```properties
-idprovider.system.autologin.jwt.issuer.github.issuer = https://token.actions.githubusercontent.com
-idprovider.system.autologin.jwt.issuer.github.jwksUri = https://token.actions.githubusercontent.com/.well-known/jwks
-idprovider.system.autologin.jwt.issuer.github.audience = https://xp.example.com
-idprovider.system.autologin.jwt.issuer.github.account.deployer.claims.repository_id = 89012345
-idprovider.system.autologin.jwt.issuer.github.account.deployer.claims.environment = production
-idprovider.system.autologin.jwt.issuer.github.account.reader.subject = repo:acme/docs:ref:refs/heads/main
+serviceAccount.github.issuer = https://token.actions.githubusercontent.com
+serviceAccount.github.jwksUri = https://token.actions.githubusercontent.com/.well-known/jwks
+serviceAccount.github.audience = https://xp.example.com
+serviceAccount.github.account.deployer.claims.repository_id = 89012345
+serviceAccount.github.account.deployer.claims.environment = production
+serviceAccount.github.account.reader.subject = repo:acme/docs:ref:refs/heads/main
+serviceAccount.github.createAccount = true
+serviceAccount.github.roles.claim = repository
+serviceAccount.github.roles.mapping.0.value = acme/site
+serviceAccount.github.roles.mapping.0.role = role:system.admin
+serviceAccount.github.roles.syncMode = sync
 ```
 
 `github` names the entry and takes letters, digits, `_` and `-`.
@@ -47,13 +52,21 @@ idprovider.system.autologin.jwt.issuer.github.account.reader.subject = repo:acme
 | `flow` | Optional. The entry then applies only on a vhost whose `system` id provider mapping lists this flow. |
 | `account.<login>.subject` | The `sub` claim of the tokens that log in the user `user:system:<login>`. |
 | `account.<login>.claims.<claim>` | A claim such a token must carry with this value. |
+| `createAccount` | Optional, `false` by default. With `true`, a token that matches an account creates `user:system:<login>` when there is no such user. Otherwise the user must exist. |
+| `roles.claim` | Optional. The claim whose values give roles: a text or a list of texts. A name with a `:` is one claim, any other is a dotted path, such as `resource_access.roles`. |
+| `roles.mapping.<n>.value`, `roles.mapping.<n>.role` | A value of the claim and the role it gives, such as `role:system.admin`. |
+| `roles.syncMode` | `add`, the default, only gives mapped roles. `sync` also takes a mapped role the token does not name. Roles outside the mapping are never changed. |
 
 A token logs in when it is signed with RS256 by one of the issuer's keys, carries the issuer, an
 audience and an expiry time that has not passed, and matches every condition of exactly one account.
 A token that matches two accounts is refused. Claim values are compared as text, and a claim that
-holds a list or an object matches nothing. The user must exist, and `su` and `anonymous` cannot be
-logged in this way. `idprovider.system.autologin.jwt.acceptLeewaySeconds` applies to these tokens,
-`maxLifetimeSeconds` does not.
+holds a list or an object matches nothing. `su` and `anonymous` cannot be logged in this way.
+`idprovider.system.autologin.jwt.acceptLeewaySeconds` applies to these tokens, `maxLifetimeSeconds`
+does not.
+
+An account is created with its login as display name, without a password or an email, and is shown
+in Users. Roles are reconciled on every login, and a login holds the roles its own token gave. A role
+that cannot be given, one that does not exist for example, is logged and the login goes on without it.
 
 An entry with a missing or invalid setting is ignored as a whole, with a warning in the log. Each
 account needs a `subject` or a claim, and the claims `sub`, `iss`, `aud`, `exp`, `nbf`, `iat` and `jti`

@@ -25,6 +25,11 @@ import com.enonic.xp.security.IdProvider;
 import com.enonic.xp.security.IdProviderKey;
 import com.enonic.xp.security.Principal;
 import com.enonic.xp.security.PrincipalKey;
+import com.enonic.xp.context.ContextAccessor;
+import com.enonic.xp.security.RoleKeys;
+import com.enonic.xp.security.PrincipalRelationship;
+import com.enonic.xp.security.PrincipalKeys;
+import com.enonic.xp.security.CreateUserParams;
 import com.enonic.xp.security.SecurityService;
 import com.enonic.xp.security.User;
 import com.enonic.xp.security.auth.AuthenticationInfo;
@@ -34,6 +39,7 @@ import com.enonic.xp.testing.ScriptTestSupport;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
@@ -47,7 +53,7 @@ public class JwtHandlerTest
 
     private static final String AUDIENCE = "https://xp.example.com";
 
-    private static final String GITHUB = "idprovider.system.autologin.jwt.issuer.github.";
+    private static final String GITHUB = "serviceAccount.github.";
 
     private final Map<String, String> configurations = new HashMap<>();
 
@@ -316,5 +322,105 @@ public class JwtHandlerTest
 
         assertTrue( login( TestHelper.generateJwtToken( 10, Clock.fixed( Instant.now(), ZoneId.of( "UTC" ) ) ) ) );
         assertEquals( "username", loggedInAs() );
+    }
+
+    private static final PrincipalKey DEPLOYER = PrincipalKey.from( "user:system:deployer" );
+
+    private static final PrincipalKey CONTENT_MANAGER = PrincipalKey.from( "role:cms.cm.app" );
+
+    private void noDeployer()
+    {
+        Mockito.<Optional<? extends Principal>>when( securityService.getPrincipal( DEPLOYER ) ).thenReturn( Optional.empty() );
+    }
+
+    private void mapRoles()
+    {
+        configurations.put( GITHUB + "roles.claim", "repository" );
+        configurations.put( GITHUB + "roles.mapping.0.value", "acme/site" );
+        configurations.put( GITHUB + "roles.mapping.0.role", "role:system.admin" );
+        configurations.put( GITHUB + "roles.mapping.1.value", "acme/docs" );
+        configurations.put( GITHUB + "roles.mapping.1.role", CONTENT_MANAGER.toString() );
+    }
+
+    @Test
+    public void testIssuerTokenCreatesTheAccountWhenAsked()
+        throws Exception
+    {
+        configurations.put( GITHUB + "createAccount", "true" );
+        trustGithub();
+        noDeployer();
+        Mockito.when( securityService.createUser( Mockito.any() ) )
+            .thenReturn( User.create().key( DEPLOYER ).displayName( "deployer" ).login( "deployer" ).build() );
+
+        assertTrue( login( TestHelper.generateIssuerToken( ISSUER, AUDIENCE, "repo:acme/site", production(), 300 ) ) );
+
+        final ArgumentCaptor<CreateUserParams> captor = ArgumentCaptor.forClass( CreateUserParams.class );
+        verify( securityService ).createUser( captor.capture() );
+        assertEquals( DEPLOYER, captor.getValue().getKey() );
+        assertEquals( "deployer", captor.getValue().getLogin() );
+        assertNull( captor.getValue().getPassword() );
+        assertEquals( "deployer", loggedInAs() );
+    }
+
+    @Test
+    public void testIssuerTokenThatMatchesNoAccountCreatesNone()
+        throws Exception
+    {
+        configurations.put( GITHUB + "createAccount", "true" );
+        trustGithub();
+        noDeployer();
+
+        final Map<String, Object> staging = Map.of( "repository_id", "89012345", "environment", "staging" );
+        assertFalse( login( TestHelper.generateIssuerToken( ISSUER, AUDIENCE, "repo:acme/site", staging, 300 ) ) );
+        assertFalse( login( TestHelper.generateIssuerToken( ISSUER, "https://other.example.com", "repo:acme/site", production(), 300 ) ) );
+
+        verify( securityService, never() ).createUser( Mockito.any() );
+    }
+
+    @Test
+    public void testIssuerTokenGivesTheAccountTheRolesItsClaimNames()
+        throws Exception
+    {
+        mapRoles();
+        trustGithub();
+        Mockito.when( securityService.getMemberships( DEPLOYER ) ).thenReturn( PrincipalKeys.from( CONTENT_MANAGER ) );
+
+        assertTrue( login( TestHelper.generateIssuerToken( ISSUER, AUDIENCE, "repo:acme/site", production(), 300 ) ) );
+
+        verify( securityService ).addRelationship( PrincipalRelationship.from( RoleKeys.ADMIN ).to( DEPLOYER ) );
+        verify( securityService, never() ).removeRelationship( Mockito.any() );
+        final AuthenticationInfo info = ContextAccessor.current().getLocalScope().getAttribute( AuthenticationInfo.class );
+        assertTrue( info.hasRole( RoleKeys.ADMIN ), "the login holds a role given by this very request" );
+    }
+
+    @Test
+    public void testIssuerTokenTakesAMappedRoleItDoesNotNameOnlyWhenSyncing()
+        throws Exception
+    {
+        mapRoles();
+        configurations.put( GITHUB + "roles.syncMode", "sync" );
+        trustGithub();
+        Mockito.when( securityService.getMemberships( DEPLOYER ) )
+            .thenReturn( PrincipalKeys.from( RoleKeys.ADMIN, CONTENT_MANAGER, PrincipalKey.from( "role:custom" ) ) );
+
+        assertTrue( login( TestHelper.generateIssuerToken( ISSUER, AUDIENCE, "repo:acme/site", production(), 300 ) ) );
+
+        verify( securityService ).removeRelationship( PrincipalRelationship.from( CONTENT_MANAGER ).to( DEPLOYER ) );
+        verify( securityService, never() ).removeRelationship( PrincipalRelationship.from( PrincipalKey.from( "role:custom" ) ).to( DEPLOYER ) );
+        verify( securityService, never() ).addRelationship( Mockito.any() );
+    }
+
+    @Test
+    public void testARoleThatCannotBeGivenDoesNotStopTheLogin()
+        throws Exception
+    {
+        mapRoles();
+        trustGithub();
+        Mockito.when( securityService.getMemberships( DEPLOYER ) ).thenReturn( PrincipalKeys.empty() );
+        Mockito.doThrow( new IllegalArgumentException( "no such role" ) ).when( securityService ).addRelationship( Mockito.any() );
+
+        assertTrue( login( TestHelper.generateIssuerToken( ISSUER, AUDIENCE, "repo:acme/site", production(), 300 ) ) );
+        final AuthenticationInfo info = ContextAccessor.current().getLocalScope().getAttribute( AuthenticationInfo.class );
+        assertFalse( info.hasRole( RoleKeys.ADMIN ) );
     }
 }

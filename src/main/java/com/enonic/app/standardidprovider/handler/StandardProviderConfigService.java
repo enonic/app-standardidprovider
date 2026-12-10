@@ -17,7 +17,7 @@ public interface StandardProviderConfigService
     long getAutologinJwtLifetimeSeconds( String idProviderKey );
 
     /**
-     * The issuers other than XP whose tokens log in service accounts of the id provider.
+     * The issuers other than XP whose tokens log in service accounts.
      */
-    List<FederatedIssuer> getAutologinJwtIssuers( String idProviderKey );
+    List<FederatedIssuer> getServiceAccountIssuers();
 }
