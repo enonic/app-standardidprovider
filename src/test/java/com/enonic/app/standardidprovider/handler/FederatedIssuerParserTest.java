@@ -110,7 +110,7 @@ class FederatedIssuerParserTest
         assertNull( parse( configuration ).getFirst().impersonation() );
 
         configuration.put( "issuer.github.impersonateHeader", "X-On-Behalf-Of" );
-        assertEquals( new FederatedIssuer.Impersonation( "X-On-Behalf-Of", false ), parse( configuration ).getFirst().impersonation() );
+        assertEquals( new FederatedIssuer.Impersonation( "X-On-Behalf-Of", true ), parse( configuration ).getFirst().impersonation() );
 
         configuration.put( "issuer.github.impersonateUnknown", "self" );
         assertEquals( new FederatedIssuer.Impersonation( "X-On-Behalf-Of", false ), parse( configuration ).getFirst().impersonation() );

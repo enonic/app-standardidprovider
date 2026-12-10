@@ -134,7 +134,7 @@ final class FederatedIssuerParser
         check( unknown == null || impersonateHeader != null, "impersonateUnknown is set without an impersonateHeader" );
         check( unknown == null || Set.of( "self", "refuse" ).contains( unknown ), "impersonateUnknown is neither self nor refuse" );
         final FederatedIssuer.Impersonation impersonation =
-            impersonateHeader == null ? null : new FederatedIssuer.Impersonation( impersonateHeader, "refuse".equals( unknown ) );
+            impersonateHeader == null ? null : new FederatedIssuer.Impersonation( impersonateHeader, !"self".equals( unknown ) );
 
         return new FederatedIssuer( name, iss, jwks, aud, tokenHeader, impersonation, List.of() );
     }

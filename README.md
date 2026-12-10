@@ -54,7 +54,7 @@ serviceAccount.reader.claims.sub = repo:acme/docs:ref:refs/heads/main
 | `caCertPath` | Optional. The full path of a file of certificates, in PEM, that sign the certificate of `jwksUri`, for an address whose certificate is not one any client trusts. Only these are then trusted for it. |
 | `bearerTokenPath` | Optional. The full path of a file of the token `jwksUri` is read with, for an address that does not answer just anyone. The file is read each time the keys are. |
 | `impersonateHeader` | Optional. The issuer's accounts may then act for a user, named by key in that header. |
-| `impersonateUnknown` | Optional, with `impersonateHeader`. `self`, the default: an account that names no user who can be logged in acts for itself. `refuse`: such a request is not logged in. |
+| `impersonateUnknown` | Optional, with `impersonateHeader`. `refuse`, the default: a request that names no user who can be logged in is not logged in. `self`: the account then acts for itself. |
 | `aud` | The `aud` claim a token must carry. Several values are separated by commas, and one of them is enough. |
 | `tokenHeader` | Optional, `Authorization` by default, where the token is a bearer token. Another header is for a proxy on the way that keeps `Authorization` to itself: the issuer's tokens are then read from that header alone, as the bare token. |
 
@@ -94,8 +94,8 @@ issuer.github.impersonateHeader = X-On-Behalf-Of
 A request of `deployer`, an account of that issuer, with `X-On-Behalf-Of: user:myidp:alice` is
 logged in as that user, with the roles and groups of `deployer` and none of her own, and `deployer` recorded as the actor, so the audit
 log says who the call was for and who made it. The user may belong to any id provider. When the header
-is absent, the account acts for itself. When it holds no key of a user who can log in, the account
-acts for itself too, unless `impersonateUnknown = refuse`: the request is then not logged in. `su` and `anonymous`
+is absent, the account acts for itself. When it holds no key of a user who can log in, the request
+is not logged in, unless `impersonateUnknown = self`: the account then acts for itself. `su` and `anonymous`
 are never acted for, and the header cannot be `Authorization` or the `tokenHeader`. Every account of
 the issuer has the leave: accounts that should not have it belong to an issuer without the header.
 

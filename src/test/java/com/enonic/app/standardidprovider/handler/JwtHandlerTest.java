@@ -427,9 +427,10 @@ public class JwtHandlerTest
     }
 
     @Test
-    public void testAnAccountActsForItselfWhenItNamesNoOneWhoCanBeLoggedIn()
+    public void testAnAccountActsForItselfWhenItNamesNoOneWhoCanBeLoggedInAndTheIssuerSaysSo()
         throws Exception
     {
+        configurations.put( "issuer.github.impersonateUnknown", "self" );
         mayActForUsers();
         Mockito.<Optional<? extends Principal>>when( securityService.getPrincipal( Mockito.any( PrincipalKey.class ) ) )
             .thenReturn( Optional.empty() );
@@ -446,10 +447,9 @@ public class JwtHandlerTest
     }
 
     @Test
-    public void testARequestThatNamesNoOneWhoCanBeLoggedInIsRefusedWhenTheIssuerSaysSo()
+    public void testARequestThatNamesNoOneWhoCanBeLoggedInIsRefused()
         throws Exception
     {
-        configurations.put( "issuer.github.impersonateUnknown", "refuse" );
         mayActForUsers();
         Mockito.<Optional<? extends Principal>>when( securityService.getPrincipal( PrincipalKey.from( "user:enonic-cloud:bob" ) ) )
             .thenReturn( Optional.empty() );
@@ -473,6 +473,7 @@ public class JwtHandlerTest
     public void testAnAccountCannotActForTheSuperUser()
         throws Exception
     {
+        configurations.put( "issuer.github.impersonateUnknown", "self" );
         mayActForUsers();
         Mockito.<Optional<? extends Principal>>when( securityService.getPrincipal( PrincipalKey.ofSuperUser() ) )
             .thenReturn( Optional.of( User.create().key( PrincipalKey.ofSuperUser() ).displayName( "su" ).login( "su" ).build() ) );
