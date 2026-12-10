@@ -67,7 +67,7 @@ accounts.
 | `sub` | The `sub` claim such a token must carry. |
 | `claims.<claim>` | A claim such a token must carry with this value. An account needs a `sub`, a claim, or both. |
 | `roles` | Optional. The roles the account is given, separated by commas, such as `role:system.admin`. |
-| `impersonate.header`, `impersonate.idProvider` | Optional, set together. The account may then act for a user of that id provider, named by login in that header. |
+| `impersonateHeader` | Optional. The account may then act for a user, named by key in that header. |
 
 A token logs in when it is signed with RS256 by one of the issuer's keys, carries the issuer, an
 audience and an expiry time that has not passed, and matches every condition of exactly one of the
@@ -88,15 +88,14 @@ the log. An account whose issuer is ignored or not defined is ignored too.
 ### Acting for a user
 
 ```properties
-serviceAccount.deployer.impersonate.header = X-On-Behalf-Of
-serviceAccount.deployer.impersonate.idProvider = myidp
+serviceAccount.deployer.impersonateHeader = X-On-Behalf-Of
 ```
 
-A request of `deployer` with `X-On-Behalf-Of: alice` is logged in as `user:myidp:alice`, with the
+A request of `deployer` with `X-On-Behalf-Of: user:myidp:alice` is logged in as that user, with the
 roles and groups of `deployer` and none of her own, and `deployer` recorded as the actor, so the audit
-log says who the call was for and who made it. When the header is absent, or names no user of that
-id provider who can log in, the account acts for itself. `su` and `anonymous` are never acted for,
-and `Authorization` cannot be the header.
+log says who the call was for and who made it. The user may belong to any id provider. When the header
+is absent, or holds no key of a user who can log in, the account acts for itself. `su` and `anonymous`
+are never acted for, and `Authorization` cannot be the header.
 
 ### GitHub Actions
 

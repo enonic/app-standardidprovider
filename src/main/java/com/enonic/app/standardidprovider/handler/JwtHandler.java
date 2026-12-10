@@ -228,7 +228,7 @@ public class JwtHandler
             return "[" + userKey + "] cannot log in";
         }
         final AuthenticationInfo own = withRoles( authenticationInfo, added );
-        final AuthenticationInfo forUser = account.impersonation() == null ? null : impersonate( own, account.impersonation() );
+        final AuthenticationInfo forUser = account.impersonateHeader() == null ? null : impersonate( own, account.impersonateHeader() );
         ContextAccessor.current().getLocalScope().setAttribute( forUser == null ? own : forUser );
         LOG.debug( "Login by issuer [{}] as [{}]", issuer.name(), userKey );
         return null;
@@ -335,19 +335,18 @@ public class JwtHandler
      *
      * @return null when the request names no one, or no one that can be logged in: the account then acts for itself
      */
-    private AuthenticationInfo impersonate( final AuthenticationInfo account, final FederatedIssuer.Impersonation impersonation )
+    private AuthenticationInfo impersonate( final AuthenticationInfo account, final String impersonateHeader )
     {
-        final String name = header( impersonation.header() );
-        if ( name.isEmpty() )
+        final String named = header( impersonateHeader );
+        if ( named.isEmpty() )
         {
             return null;
         }
         final PrincipalKey accountKey = account.getUser().getKey();
-        final User user = namedUser( impersonation.idProvider(), name );
+        final User user = namedUser( named );
         if ( user == null || user.isDisabled() )
         {
-            LOG.info( "[{}] names [{}], who cannot be logged in by [{}], and acts for itself", accountKey, name,
-                      impersonation.idProvider() );
+            LOG.info( "[{}] names [{}], who is no user that can be logged in, and acts for itself", accountKey, named );
             return null;
         }
         LOG.debug( "[{}] acts for [{}]", accountKey, user.getKey() );
@@ -358,18 +357,19 @@ public class JwtHandler
             .build();
     }
 
-    private User namedUser( final IdProviderKey idProvider, final String name )
+    private User namedUser( final String userKey )
     {
         final PrincipalKey key;
         try
         {
-            key = PrincipalKey.ofUser( idProvider, name );
+            key = PrincipalKey.from( userKey );
         }
         catch ( IllegalArgumentException e )
         {
             return null;
         }
-        return key.equals( PrincipalKey.ofSuperUser() ) || key.equals( PrincipalKey.ofAnonymous() ) ? null : findUser( key.toString() );
+        final boolean reserved = key.equals( PrincipalKey.ofSuperUser() ) || key.equals( PrincipalKey.ofAnonymous() );
+        return key.isUser() && !reserved ? findUser( key.toString() ) : null;
     }
 
     private User findUser( String userKey )

@@ -392,10 +392,9 @@ public class JwtHandlerTest
 
     private static final PrincipalKey ALICE = PrincipalKey.from( "user:enonic-cloud:alice" );
 
-    private void mayActForCloudUsers()
+    private void mayActForUsers()
     {
-        configurations.put( DEPLOYER_ACCOUNT + "impersonate.header", "X-On-Behalf-Of" );
-        configurations.put( DEPLOYER_ACCOUNT + "impersonate.idProvider", "enonic-cloud" );
+        configurations.put( DEPLOYER_ACCOUNT + "impersonateHeader", "X-On-Behalf-Of" );
         trustGithub();
 
         final User deployer = User.create().key( DEPLOYER ).displayName( "deployer" ).login( "deployer" ).build();
@@ -417,9 +416,9 @@ public class JwtHandlerTest
     public void testAnAccountActsForTheUserItNamesWithItsOwnAuthority()
         throws Exception
     {
-        mayActForCloudUsers();
+        mayActForUsers();
 
-        final AuthenticationInfo info = loginOnBehalfOf( "alice" );
+        final AuthenticationInfo info = loginOnBehalfOf( "user:enonic-cloud:alice" );
 
         assertEquals( ALICE, info.getUser().getKey() );
         assertEquals( DEPLOYER, info.getActor() );
@@ -431,13 +430,14 @@ public class JwtHandlerTest
     public void testAnAccountActsForItselfWhenItNamesNoOneWhoCanBeLoggedIn()
         throws Exception
     {
-        mayActForCloudUsers();
+        mayActForUsers();
         Mockito.<Optional<? extends Principal>>when( securityService.getPrincipal( Mockito.any( PrincipalKey.class ) ) )
             .thenReturn( Optional.empty() );
         Mockito.<Optional<? extends Principal>>when( securityService.getPrincipal( DEPLOYER ) )
             .thenReturn( Optional.of( User.create().key( DEPLOYER ).displayName( "deployer" ).login( "deployer" ).build() ) );
 
-        for ( final String name : new String[]{"bob", " ", "user:system:su", "a/b"} )
+        final String[] names = {"user:enonic-cloud:bob", " ", "alice", "role:system.admin", "group:enonic-cloud:alice", "user:a/b"};
+        for ( final String name : names )
         {
             final AuthenticationInfo info = loginOnBehalfOf( name );
             assertEquals( DEPLOYER, info.getUser().getKey(), name );
@@ -449,13 +449,12 @@ public class JwtHandlerTest
     public void testAnAccountCannotActForTheSuperUser()
         throws Exception
     {
-        configurations.put( DEPLOYER_ACCOUNT + "impersonate.header", "X-On-Behalf-Of" );
-        configurations.put( DEPLOYER_ACCOUNT + "impersonate.idProvider", "system" );
-        trustGithub();
+        mayActForUsers();
         Mockito.<Optional<? extends Principal>>when( securityService.getPrincipal( PrincipalKey.ofSuperUser() ) )
             .thenReturn( Optional.of( User.create().key( PrincipalKey.ofSuperUser() ).displayName( "su" ).login( "su" ).build() ) );
 
-        assertNotEquals( PrincipalKey.ofSuperUser(), loginOnBehalfOf( "su" ).getUser().getKey() );
+        assertNotEquals( PrincipalKey.ofSuperUser(), loginOnBehalfOf( "user:system:su" ).getUser().getKey() );
+        assertNotEquals( PrincipalKey.ofAnonymous(), loginOnBehalfOf( "user:system:anonymous" ).getUser().getKey() );
     }
 
     @Test
@@ -466,7 +465,7 @@ public class JwtHandlerTest
         Mockito.<Optional<? extends Principal>>when( securityService.getPrincipal( ALICE ) )
             .thenReturn( Optional.of( User.create().key( ALICE ).displayName( "Alice" ).login( "alice" ).build() ) );
 
-        assertNotEquals( ALICE, loginOnBehalfOf( "alice" ).getUser().getKey() );
+        assertNotEquals( ALICE, loginOnBehalfOf( "user:enonic-cloud:alice" ).getUser().getKey() );
     }
 
     private boolean loginWithoutAuthorization()

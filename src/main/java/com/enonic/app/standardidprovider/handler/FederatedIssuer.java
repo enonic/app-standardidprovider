@@ -3,7 +3,6 @@ package com.enonic.app.standardidprovider.handler;
 import java.util.List;
 import java.util.Map;
 
-import com.enonic.xp.security.IdProviderKey;
 import com.enonic.xp.security.PrincipalKey;
 
 /**
@@ -34,25 +33,15 @@ public record FederatedIssuer(String name, String iss, JwksSource jwks, List<Str
      * @param sub           the {@code sub} the token must carry, or null when the claims alone tell
      * @param claims        claims the token must carry with these values
      * @param roles         the roles the account is given
-     * @param impersonation how the account names the user it acts for, or null when it acts for itself only
+     * @param impersonateHeader the header in which a request of the account names the user it acts for, by the
+     *                          user's key, or null when the account acts for itself only
      */
-    public record Account(String name, String sub, Map<String, String> claims, List<PrincipalKey> roles, Impersonation impersonation)
+    public record Account(String name, String sub, Map<String, String> claims, List<PrincipalKey> roles, String impersonateHeader)
     {
         public Account
         {
             claims = Map.copyOf( claims );
             roles = List.copyOf( roles );
         }
-    }
-
-    /**
-     * The leave of a service account to act for a user: a request names the user in a header, and is logged in as
-     * that user with the account's authority and the account as the actor.
-     *
-     * @param header     the header that names the user
-     * @param idProvider the id provider the user belongs to
-     */
-    public record Impersonation(String header, IdProviderKey idProvider)
-    {
     }
 }

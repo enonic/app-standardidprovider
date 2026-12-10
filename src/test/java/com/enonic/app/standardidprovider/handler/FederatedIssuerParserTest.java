@@ -8,7 +8,6 @@ import java.util.Map;
 
 import org.junit.jupiter.api.Test;
 
-import com.enonic.xp.security.IdProviderKey;
 import com.enonic.xp.security.PrincipalKey;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -108,13 +107,11 @@ class FederatedIssuerParserTest
     void an_account_that_may_act_for_users()
     {
         final Map<String, String> configuration = github();
-        assertNull( parse( configuration ).getFirst().accounts().getFirst().impersonation() );
+        assertNull( parse( configuration ).getFirst().accounts().getFirst().impersonateHeader() );
 
-        configuration.put( "serviceAccount.deployer.impersonate.header", "X-On-Behalf-Of" );
-        configuration.put( "serviceAccount.deployer.impersonate.idProvider", "enonic-cloud" );
+        configuration.put( "serviceAccount.deployer.impersonateHeader", "X-On-Behalf-Of" );
 
-        assertEquals( new FederatedIssuer.Impersonation( "X-On-Behalf-Of", IdProviderKey.from( "enonic-cloud" ) ),
-                      parse( configuration ).getFirst().accounts().getFirst().impersonation() );
+        assertEquals( "X-On-Behalf-Of", parse( configuration ).getFirst().accounts().getFirst().impersonateHeader() );
     }
 
     @Test
@@ -154,21 +151,10 @@ class FederatedIssuerParserTest
         assertNoAccount( "serviceAccount.deployer.roles", "role:system.authenticated" );
         assertNoAccount( "serviceAccount.deployer.impersonate.header", "X-On-Behalf-Of" );
         assertNoAccount( "serviceAccount.deployer.impersonate.idProvider", "enonic-cloud" );
-    }
-
-    @Test
-    void impersonation_needs_a_header_of_its_own_and_an_id_provider()
-    {
-        final Map<String, String> configuration = github();
-        configuration.put( "serviceAccount.deployer.impersonate.idProvider", "enonic-cloud" );
-        for ( final String header : new String[]{"Authorization", "authorization", "X On Behalf Of", "X-On:Behalf"} )
+        for ( final String header : new String[]{"Authorization", "authorization", "X On Behalf Of", "X-On:Behalf", ""} )
         {
-            configuration.put( "serviceAccount.deployer.impersonate.header", header );
-            assertTrue( accounts( configuration ).isEmpty(), header );
+            assertNoAccount( "serviceAccount.deployer.impersonateHeader", header );
         }
-        configuration.put( "serviceAccount.deployer.impersonate.header", "X-On-Behalf-Of" );
-        configuration.put( "serviceAccount.deployer.impersonate.idProvider", "enonic cloud" );
-        assertTrue( accounts( configuration ).isEmpty() );
     }
 
     @Test

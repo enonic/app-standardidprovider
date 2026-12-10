@@ -15,7 +15,6 @@ import java.util.stream.Stream;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
-import com.enonic.xp.security.IdProviderKey;
 import com.enonic.xp.security.PrincipalKey;
 import com.enonic.xp.security.RoleKeys;
 
@@ -48,7 +47,7 @@ final class FederatedIssuerParser
     private static final Set<String> ISSUER_SETTINGS = Set.of( "iss", "jwksUri", "caCertPath", "bearerTokenPath", "aud", "tokenHeader" );
 
     private static final Set<String> ACCOUNT_SETTINGS =
-        Set.of( "issuer", "sub", "roles", "impersonate.header", "impersonate.idProvider" );
+        Set.of( "issuer", "sub", "roles", "impersonateHeader" );
 
     private static final Set<PrincipalKey> UNGRANTABLE_ROLES = Set.of( RoleKeys.EVERYONE, RoleKeys.AUTHENTICATED );
 
@@ -155,27 +154,11 @@ final class FederatedIssuerParser
             .map( FederatedIssuerParser::role )
             .toList() : List.of();
 
-        return new FederatedIssuer.Account( name, sub, claims, roles, impersonation( properties ) );
-    }
+        final String impersonateHeader = properties.get( "impersonateHeader" );
+        check( impersonateHeader == null || isOwnHeader( impersonateHeader ),
+               "[" + impersonateHeader + "] cannot be the impersonateHeader" );
 
-    private static FederatedIssuer.Impersonation impersonation( final Map<String, String> properties )
-    {
-        final String header = properties.get( "impersonate.header" );
-        final String idProvider = properties.get( "impersonate.idProvider" );
-        if ( header == null && idProvider == null )
-        {
-            return null;
-        }
-        check( header != null && idProvider != null, "impersonate needs both a header and an idProvider" );
-        check( isOwnHeader( header ), "[" + header + "] cannot be the impersonate header" );
-        try
-        {
-            return new FederatedIssuer.Impersonation( header, IdProviderKey.from( idProvider ) );
-        }
-        catch ( IllegalArgumentException e )
-        {
-            throw new IllegalArgumentException( "[" + idProvider + "] cannot be an id provider" );
-        }
+        return new FederatedIssuer.Account( name, sub, claims, roles, impersonateHeader );
     }
 
     private static boolean isOwnHeader( final String header )
