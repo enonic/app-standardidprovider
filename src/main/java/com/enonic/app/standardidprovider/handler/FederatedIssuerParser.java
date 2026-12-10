@@ -118,8 +118,9 @@ final class FederatedIssuerParser
             Stream.of( required( properties, "audience" ).split( "," ) ).map( String::trim ).filter( value -> !value.isEmpty() ).toList();
         check( !audience.isEmpty(), "audience is empty" );
 
-        final String tokenHeader = properties.get( "tokenHeader" );
-        check( tokenHeader == null || isOwnHeader( tokenHeader ), "[" + tokenHeader + "] cannot be the tokenHeader" );
+        final String header = properties.get( "tokenHeader" );
+        final String tokenHeader = "authorization".equalsIgnoreCase( header ) ? null : header;
+        check( tokenHeader == null || HEADER_NAME.matcher( tokenHeader ).matches(), "[" + tokenHeader + "] cannot be the tokenHeader" );
 
         return new FederatedIssuer( name, url, jwksUri, audience, tokenHeader, List.of() );
     }

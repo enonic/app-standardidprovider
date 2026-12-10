@@ -69,6 +69,7 @@ class FederatedIssuerParserTest
     {
         assertNull( parse( github() ).getFirst().tokenHeader() );
         assertEquals( "X-Workload-Token", parse( with( "issuer.github.tokenHeader", "X-Workload-Token" ) ).getFirst().tokenHeader() );
+        assertNull( parse( with( "issuer.github.tokenHeader", "Authorization" ) ).getFirst().tokenHeader(), "the header a token arrives in anyway" );
     }
 
     @Test
@@ -110,7 +111,6 @@ class FederatedIssuerParserTest
         assertNoIssuer( "issuer.github.audience", null );
         assertNoIssuer( "issuer.github.audience", " , " );
         assertNoIssuer( "issuer.github.flow", "github" );
-        assertNoIssuer( "issuer.github.tokenHeader", "Authorization" );
         assertNoIssuer( "issuer.github.tokenHeader", "X Token" );
         assertNoIssuer( "issuer.github.tokenHeader", "" );
         assertNoIssuer( "issuer.github.createAccount", "true" );
