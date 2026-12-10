@@ -228,7 +228,7 @@ public class JwtHandler
             return "[" + userKey + "] cannot log in";
         }
         final AuthenticationInfo own = withRoles( authenticationInfo, added );
-        final AuthenticationInfo forUser = account.impersonateHeader() == null ? null : impersonate( own, account.impersonateHeader() );
+        final AuthenticationInfo forUser = issuer.impersonateHeader() == null ? null : impersonate( own, issuer.impersonateHeader() );
         ContextAccessor.current().getLocalScope().setAttribute( forUser == null ? own : forUser );
         LOG.debug( "Login by issuer [{}] as [{}]", issuer.name(), userKey );
         return null;

@@ -60,8 +60,8 @@ class FederatedIssuerParserTest
         assertEquals( List.of( "https://xp.example.com", "https://xp.example.com/admin" ), issuer.aud() );
         assertEquals( List.of( new FederatedIssuer.Account( "deployer", null,
                                                             Map.of( "repository_id", "89012345", "environment", "production" ),
-                                                            List.of(), null ),
-                               new FederatedIssuer.Account( "reader", "repo:acme/site:ref:refs/heads/main", Map.of(), List.of(), null ) ),
+                                                            List.of() ),
+                               new FederatedIssuer.Account( "reader", "repo:acme/site:ref:refs/heads/main", Map.of(), List.of() ) ),
                       issuer.accounts() );
     }
 
@@ -104,14 +104,14 @@ class FederatedIssuerParserTest
     }
 
     @Test
-    void an_account_that_may_act_for_users()
+    void an_issuer_whose_accounts_may_act_for_users()
     {
         final Map<String, String> configuration = github();
-        assertNull( parse( configuration ).getFirst().accounts().getFirst().impersonateHeader() );
+        assertNull( parse( configuration ).getFirst().impersonateHeader() );
 
-        configuration.put( "serviceAccount.deployer.impersonateHeader", "X-On-Behalf-Of" );
+        configuration.put( "issuer.github.impersonateHeader", "X-On-Behalf-Of" );
 
-        assertEquals( "X-On-Behalf-Of", parse( configuration ).getFirst().accounts().getFirst().impersonateHeader() );
+        assertEquals( "X-On-Behalf-Of", parse( configuration ).getFirst().impersonateHeader() );
     }
 
     @Test
@@ -129,6 +129,13 @@ class FederatedIssuerParserTest
         assertNoIssuer( "issuer.github.flow", "github" );
         assertNoIssuer( "issuer.github.tokenHeader", "X Token" );
         assertNoIssuer( "issuer.github.tokenHeader", "" );
+        for ( final String header : new String[]{"Authorization", "authorization", "X On Behalf Of", "X-On:Behalf", ""} )
+        {
+            assertNoIssuer( "issuer.github.impersonateHeader", header );
+        }
+        final Map<String, String> same = with( "issuer.github.tokenHeader", "X-Token" );
+        same.put( "issuer.github.impersonateHeader", "x-token" );
+        assertTrue( parse( same ).isEmpty(), "one header for the token and the user" );
         assertNoIssuer( "issuer.github.createAccount", "true" );
         assertNoIssuer( "issuer.github.account.reader.sub", "repo:acme/site" );
     }
@@ -151,10 +158,7 @@ class FederatedIssuerParserTest
         assertNoAccount( "serviceAccount.deployer.roles", "role:system.authenticated" );
         assertNoAccount( "serviceAccount.deployer.impersonate.header", "X-On-Behalf-Of" );
         assertNoAccount( "serviceAccount.deployer.impersonate.idProvider", "enonic-cloud" );
-        for ( final String header : new String[]{"Authorization", "authorization", "X On Behalf Of", "X-On:Behalf", ""} )
-        {
-            assertNoAccount( "serviceAccount.deployer.impersonateHeader", header );
-        }
+        assertNoAccount( "serviceAccount.deployer.impersonateHeader", "X-On-Behalf-Of" );
     }
 
     @Test

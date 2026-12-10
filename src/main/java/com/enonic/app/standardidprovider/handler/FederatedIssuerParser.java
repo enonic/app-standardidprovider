@@ -44,10 +44,11 @@ final class FederatedIssuerParser
      */
     private static final Set<String> UNIDENTIFYING_CLAIMS = Set.of( "sub", "iss", "aud", "exp", "nbf", "iat", "jti" );
 
-    private static final Set<String> ISSUER_SETTINGS = Set.of( "iss", "jwksUri", "caCertPath", "bearerTokenPath", "aud", "tokenHeader" );
+    private static final Set<String> ISSUER_SETTINGS =
+        Set.of( "iss", "jwksUri", "caCertPath", "bearerTokenPath", "aud", "tokenHeader", "impersonateHeader" );
 
     private static final Set<String> ACCOUNT_SETTINGS =
-        Set.of( "issuer", "sub", "roles", "impersonateHeader" );
+        Set.of( "issuer", "sub", "roles" );
 
     private static final Set<PrincipalKey> UNGRANTABLE_ROLES = Set.of( RoleKeys.EVERYONE, RoleKeys.AUTHENTICATED );
 
@@ -86,6 +87,7 @@ final class FederatedIssuerParser
         return issuers.values()
             .stream()
             .map( issuer -> new FederatedIssuer( issuer.name(), issuer.iss(), issuer.jwks(), issuer.aud(), issuer.tokenHeader(),
+                                                 issuer.impersonateHeader(),
                                                  accounts.getOrDefault( issuer.name(), List.of() ) ) )
             .toList();
     }
@@ -124,7 +126,11 @@ final class FederatedIssuerParser
         final String tokenHeader = "authorization".equalsIgnoreCase( header ) ? null : header;
         check( tokenHeader == null || HEADER_NAME.matcher( tokenHeader ).matches(), "[" + tokenHeader + "] cannot be the tokenHeader" );
 
-        return new FederatedIssuer( name, iss, jwks, aud, tokenHeader, List.of() );
+        final String impersonateHeader = properties.get( "impersonateHeader" );
+        check( impersonateHeader == null || isOwnHeader( impersonateHeader ) && !impersonateHeader.equalsIgnoreCase( tokenHeader ),
+               "[" + impersonateHeader + "] cannot be the impersonateHeader" );
+
+        return new FederatedIssuer( name, iss, jwks, aud, tokenHeader, impersonateHeader, List.of() );
     }
 
     private static FederatedIssuer.Account account( final String name, final Map<String, String> properties )
@@ -154,11 +160,7 @@ final class FederatedIssuerParser
             .map( FederatedIssuerParser::role )
             .toList() : List.of();
 
-        final String impersonateHeader = properties.get( "impersonateHeader" );
-        check( impersonateHeader == null || isOwnHeader( impersonateHeader ),
-               "[" + impersonateHeader + "] cannot be the impersonateHeader" );
-
-        return new FederatedIssuer.Account( name, sub, claims, roles, impersonateHeader );
+        return new FederatedIssuer.Account( name, sub, claims, roles );
     }
 
     private static boolean isOwnHeader( final String header )

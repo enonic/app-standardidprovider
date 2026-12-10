@@ -394,7 +394,7 @@ public class JwtHandlerTest
 
     private void mayActForUsers()
     {
-        configurations.put( DEPLOYER_ACCOUNT + "impersonateHeader", "X-On-Behalf-Of" );
+        configurations.put( "issuer.github.impersonateHeader", "X-On-Behalf-Of" );
         trustGithub();
 
         final User deployer = User.create().key( DEPLOYER ).displayName( "deployer" ).login( "deployer" ).build();
@@ -458,7 +458,7 @@ public class JwtHandlerTest
     }
 
     @Test
-    public void testAnAccountWithoutLeaveActsForItself()
+    public void testAnAccountOfAnIssuerWithoutTheHeaderActsForItself()
         throws Exception
     {
         trustGithub();

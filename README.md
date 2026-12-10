@@ -53,6 +53,7 @@ serviceAccount.reader.sub = repo:acme/docs:ref:refs/heads/main
 | `jwksUri` | The `https` address of the issuer's keys. Keys are kept for an hour and read again, at most once a minute, when a token names a key that is not among them. |
 | `caCertPath` | Optional. The full path of a file of certificates, in PEM, that sign the certificate of `jwksUri`, for an address whose certificate is not one any client trusts. Only these are then trusted for it. |
 | `bearerTokenPath` | Optional. The full path of a file of the token `jwksUri` is read with, for an address that does not answer just anyone. The file is read each time the keys are. |
+| `impersonateHeader` | Optional. The issuer's accounts may then act for a user, named by key in that header. |
 | `aud` | The `aud` claim a token must carry. Several values are separated by commas, and one of them is enough. |
 | `tokenHeader` | Optional, `Authorization` by default, where the token is a bearer token. Another header is for a proxy on the way that keeps `Authorization` to itself: the issuer's tokens are then read from that header alone, as the bare token. |
 
@@ -67,7 +68,6 @@ accounts.
 | `sub` | The `sub` claim such a token must carry. |
 | `claims.<claim>` | A claim such a token must carry with this value. An account needs a `sub`, a claim, or both. |
 | `roles` | Optional. The roles the account is given, separated by commas, such as `role:system.admin`. |
-| `impersonateHeader` | Optional. The account may then act for a user, named by key in that header. |
 
 A token logs in when it is signed with RS256 by one of the issuer's keys, carries the issuer, an
 audience and an expiry time that has not passed, and matches every condition of exactly one of the
@@ -88,14 +88,15 @@ the log. An account whose issuer is ignored or not defined is ignored too.
 ### Acting for a user
 
 ```properties
-serviceAccount.deployer.impersonateHeader = X-On-Behalf-Of
+issuer.github.impersonateHeader = X-On-Behalf-Of
 ```
 
-A request of `deployer` with `X-On-Behalf-Of: user:myidp:alice` is logged in as that user, with the
-roles and groups of `deployer` and none of her own, and `deployer` recorded as the actor, so the audit
+A request of `deployer`, an account of that issuer, with `X-On-Behalf-Of: user:myidp:alice` is
+logged in as that user, with the roles and groups of `deployer` and none of her own, and `deployer` recorded as the actor, so the audit
 log says who the call was for and who made it. The user may belong to any id provider. When the header
 is absent, or holds no key of a user who can log in, the account acts for itself. `su` and `anonymous`
-are never acted for, and `Authorization` cannot be the header.
+are never acted for, and the header cannot be `Authorization` or the `tokenHeader`. Every account of
+the issuer has the leave: accounts that should not have it belong to an issuer without the header.
 
 ### GitHub Actions
 

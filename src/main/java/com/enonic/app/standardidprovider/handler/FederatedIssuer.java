@@ -14,9 +14,11 @@ import com.enonic.xp.security.PrincipalKey;
  * @param jwks     where its signing keys are read
  * @param aud      the audiences a token may be for
  * @param tokenHeader the header its tokens arrive in, or null when they arrive as a bearer token in {@code Authorization}
+ * @param impersonateHeader the header in which a request of one of its accounts names the user it acts for, by the
+ *                          user's key, or null when its accounts act for themselves only
  * @param accounts the service accounts that name the issuer
  */
-public record FederatedIssuer(String name, String iss, JwksSource jwks, List<String> aud, String tokenHeader,
+public record FederatedIssuer(String name, String iss, JwksSource jwks, List<String> aud, String tokenHeader, String impersonateHeader,
                               List<Account> accounts)
 {
     public FederatedIssuer
@@ -33,10 +35,8 @@ public record FederatedIssuer(String name, String iss, JwksSource jwks, List<Str
      * @param sub           the {@code sub} the token must carry, or null when the claims alone tell
      * @param claims        claims the token must carry with these values
      * @param roles         the roles the account is given
-     * @param impersonateHeader the header in which a request of the account names the user it acts for, by the
-     *                          user's key, or null when the account acts for itself only
      */
-    public record Account(String name, String sub, Map<String, String> claims, List<PrincipalKey> roles, String impersonateHeader)
+    public record Account(String name, String sub, Map<String, String> claims, List<PrincipalKey> roles)
     {
         public Account
         {
