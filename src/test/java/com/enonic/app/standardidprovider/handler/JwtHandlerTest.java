@@ -277,18 +277,6 @@ public class JwtHandlerTest
     }
 
     @Test
-    public void testIssuerTokenForAUserThatDoesNotExistIsRefused()
-        throws Exception
-    {
-        trustGithub();
-        Mockito.<Optional<? extends Principal>>when( securityService.getPrincipal( PrincipalKey.from( "user:system:deployer" ) ) )
-            .thenReturn( Optional.empty() );
-
-        assertFalse( login( TestHelper.generateIssuerToken( ISSUER, AUDIENCE, "repo:acme/site", production(), 300 ) ) );
-        verify( securityService, never() ).authenticate( Mockito.any() );
-    }
-
-    @Test
     public void testIssuerWithAFlowLogsInOnlyWhereTheVhostListsIt()
         throws Exception
     {
@@ -333,20 +321,15 @@ public class JwtHandlerTest
         Mockito.<Optional<? extends Principal>>when( securityService.getPrincipal( DEPLOYER ) ).thenReturn( Optional.empty() );
     }
 
-    private void mapRoles()
+    private void giveRoles()
     {
-        configurations.put( GITHUB + "roles.claim", "repository" );
-        configurations.put( GITHUB + "roles.mapping.0.value", "acme/site" );
-        configurations.put( GITHUB + "roles.mapping.0.role", "role:system.admin" );
-        configurations.put( GITHUB + "roles.mapping.1.value", "acme/docs" );
-        configurations.put( GITHUB + "roles.mapping.1.role", CONTENT_MANAGER.toString() );
+        configurations.put( GITHUB + "account.deployer.roles", "role:system.admin, " + CONTENT_MANAGER );
     }
 
     @Test
-    public void testIssuerTokenCreatesTheAccountWhenAsked()
+    public void testIssuerTokenCreatesTheAccountItMatches()
         throws Exception
     {
-        configurations.put( GITHUB + "createAccount", "true" );
         trustGithub();
         noDeployer();
         Mockito.when( securityService.createUser( Mockito.any() ) )
@@ -366,7 +349,6 @@ public class JwtHandlerTest
     public void testIssuerTokenThatMatchesNoAccountCreatesNone()
         throws Exception
     {
-        configurations.put( GITHUB + "createAccount", "true" );
         trustGithub();
         noDeployer();
 
@@ -378,35 +360,30 @@ public class JwtHandlerTest
     }
 
     @Test
-    public void testIssuerTokenGivesTheAccountTheRolesItsClaimNames()
+    public void testIssuerTokenGivesTheAccountTheRolesListedForIt()
         throws Exception
     {
-        mapRoles();
+        giveRoles();
         trustGithub();
-        Mockito.when( securityService.getMemberships( DEPLOYER ) ).thenReturn( PrincipalKeys.from( CONTENT_MANAGER ) );
+        Mockito.when( securityService.getMemberships( DEPLOYER ) )
+            .thenReturn( PrincipalKeys.from( CONTENT_MANAGER, PrincipalKey.from( "role:custom" ) ) );
 
         assertTrue( login( TestHelper.generateIssuerToken( ISSUER, AUDIENCE, "repo:acme/site", production(), 300 ) ) );
 
         verify( securityService ).addRelationship( PrincipalRelationship.from( RoleKeys.ADMIN ).to( DEPLOYER ) );
+        verify( securityService, never() ).addRelationship( PrincipalRelationship.from( CONTENT_MANAGER ).to( DEPLOYER ) );
         verify( securityService, never() ).removeRelationship( Mockito.any() );
         final AuthenticationInfo info = ContextAccessor.current().getLocalScope().getAttribute( AuthenticationInfo.class );
         assertTrue( info.hasRole( RoleKeys.ADMIN ), "the login holds a role given by this very request" );
     }
 
     @Test
-    public void testIssuerTokenTakesAMappedRoleItDoesNotNameOnlyWhenSyncing()
+    public void testAnAccountWithoutRolesIsGivenNone()
         throws Exception
     {
-        mapRoles();
-        configurations.put( GITHUB + "roles.syncMode", "sync" );
         trustGithub();
-        Mockito.when( securityService.getMemberships( DEPLOYER ) )
-            .thenReturn( PrincipalKeys.from( RoleKeys.ADMIN, CONTENT_MANAGER, PrincipalKey.from( "role:custom" ) ) );
 
         assertTrue( login( TestHelper.generateIssuerToken( ISSUER, AUDIENCE, "repo:acme/site", production(), 300 ) ) );
-
-        verify( securityService ).removeRelationship( PrincipalRelationship.from( CONTENT_MANAGER ).to( DEPLOYER ) );
-        verify( securityService, never() ).removeRelationship( PrincipalRelationship.from( PrincipalKey.from( "role:custom" ) ).to( DEPLOYER ) );
         verify( securityService, never() ).addRelationship( Mockito.any() );
     }
 
@@ -414,7 +391,7 @@ public class JwtHandlerTest
     public void testARoleThatCannotBeGivenDoesNotStopTheLogin()
         throws Exception
     {
-        mapRoles();
+        giveRoles();
         trustGithub();
         Mockito.when( securityService.getMemberships( DEPLOYER ) ).thenReturn( PrincipalKeys.empty() );
         Mockito.doThrow( new IllegalArgumentException( "no such role" ) ).when( securityService ).addRelationship( Mockito.any() );

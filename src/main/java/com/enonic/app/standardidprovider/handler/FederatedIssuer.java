@@ -16,11 +16,8 @@ import com.enonic.xp.security.PrincipalKey;
  * @param audience the audiences a token may be for
  * @param flow     the flow a virtual host must list for the entry to apply there, or null when it applies wherever autologin does
  * @param accounts the accounts its tokens may log in
- * @param createAccount whether a token creates the account it matches when there is no such user
- * @param roles    the roles its tokens give an account, or null when they give none
  */
-public record FederatedIssuer(String name, String issuer, URI jwksUri, List<String> audience, String flow, List<Account> accounts,
-                              boolean createAccount, Roles roles)
+public record FederatedIssuer(String name, String issuer, URI jwksUri, List<String> audience, String flow, List<Account> accounts)
 {
     public FederatedIssuer
     {
@@ -29,42 +26,20 @@ public record FederatedIssuer(String name, String issuer, URI jwksUri, List<Stri
     }
 
     /**
-     * A user of the id provider and what a token must carry to log in as it.
+     * A service account, what a token must carry to log in as it, and the roles it holds. The user is created on its
+     * first token.
      *
      * @param name    the user's name
      * @param subject the {@code sub} the token must carry, or null when the claims alone tell
      * @param claims  claims the token must carry with these values
+     * @param roles   the roles the account is given
      */
-    public record Account(String name, String subject, Map<String, String> claims)
+    public record Account(String name, String subject, Map<String, String> claims, List<PrincipalKey> roles)
     {
         public Account
         {
             claims = Map.copyOf( claims );
+            roles = List.copyOf( roles );
         }
-    }
-
-    /**
-     * Roles a token gives the account it logs in, by the values of one of its claims.
-     *
-     * @param claim   the claim that is read: a name holding a colon is one name, any other is a dotted path
-     * @param mapping the role each value gives
-     * @param sync    whether an account loses a mapped role its token does not name
-     */
-    public record Roles(String claim, List<Mapping> mapping, boolean sync)
-    {
-        public Roles
-        {
-            mapping = List.copyOf( mapping );
-        }
-    }
-
-    /**
-     * A value of the roles claim and the role it gives.
-     *
-     * @param value the value
-     * @param role  the role
-     */
-    public record Mapping(String value, PrincipalKey role)
-    {
     }
 }

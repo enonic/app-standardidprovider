@@ -10,7 +10,6 @@ import org.junit.jupiter.api.Test;
 import com.enonic.xp.security.PrincipalKey;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -53,8 +52,9 @@ class FederatedIssuerParserTest
         assertEquals( List.of( "https://xp.example.com", "https://xp.example.com/admin" ), issuer.audience() );
         assertEquals( "github", issuer.flow() );
         assertEquals( List.of( new FederatedIssuer.Account( "deployer", null,
-                                                            Map.of( "repository_id", "89012345", "environment", "production" ) ),
-                               new FederatedIssuer.Account( "reader", "repo:acme/site:ref:refs/heads/main", Map.of() ) ),
+                                                            Map.of( "repository_id", "89012345", "environment", "production" ),
+                                                            List.of() ),
+                               new FederatedIssuer.Account( "reader", "repo:acme/site:ref:refs/heads/main", Map.of(), List.of() ) ),
                       issuer.accounts() );
     }
 
@@ -88,67 +88,25 @@ class FederatedIssuerParserTest
         assertIgnored( "account.Deployer.subject", "repo:acme/site" );
         assertIgnored( "account.reader.subject", "" );
         assertIgnored( "account.reader.role", "system.admin" );
-        assertIgnored( "createAccount", "yes" );
-        assertIgnored( "keys", "https://token.actions.githubusercontent.com/.well-known/jwks" );
+        assertIgnored( "createAccount", "true" );
         assertIgnored( "roles.claim", "repository" );
-        assertIgnored( "roles.syncMode", "sync" );
-        assertIgnored( "roles.mapping.0.role", "role:system.admin" );
+        assertIgnored( "account.reader.roles", "role:system.admin" );
+        assertIgnored( "account.deployer.roles", "" );
+        assertIgnored( "account.deployer.roles", "system.admin" );
+        assertIgnored( "account.deployer.roles", "role:system.admin, group:system:admins" );
+        assertIgnored( "account.deployer.roles", "user:system:su" );
+        assertIgnored( "account.deployer.roles", "role:system.everyone" );
+        assertIgnored( "account.deployer.roles", "role:system.authenticated" );
     }
 
     @Test
-    void accounts_are_not_created_and_given_no_roles_unless_asked()
-    {
-        final FederatedIssuer issuer = parse( github() ).getFirst();
-
-        assertFalse( issuer.createAccount() );
-        assertNull( issuer.roles() );
-    }
-
-    @Test
-    void an_issuer_that_creates_its_accounts_and_gives_them_roles()
+    void an_account_with_the_roles_it_is_given()
     {
         final Map<String, String> configuration = github();
-        configuration.put( PREFIX + "github.createAccount", "true" );
-        configuration.put( PREFIX + "github.roles.claim", "repository" );
-        configuration.put( PREFIX + "github.roles.mapping.0.value", "acme/site" );
-        configuration.put( PREFIX + "github.roles.mapping.0.role", "role:system.admin" );
-        configuration.put( PREFIX + "github.roles.mapping.1.value", "acme/docs" );
-        configuration.put( PREFIX + "github.roles.mapping.1.role", "role:cms.cm.app" );
+        configuration.put( PREFIX + "github.account.deployer.roles", "role:system.admin, role:cms.cm.app" );
 
-        final FederatedIssuer issuer = parse( configuration ).getFirst();
-
-        assertTrue( issuer.createAccount() );
-        assertEquals( new FederatedIssuer.Roles( "repository", List.of(
-            new FederatedIssuer.Mapping( "acme/site", PrincipalKey.from( "role:system.admin" ) ),
-            new FederatedIssuer.Mapping( "acme/docs", PrincipalKey.from( "role:cms.cm.app" ) ) ), false ), issuer.roles() );
-
-        configuration.put( PREFIX + "github.roles.syncMode", "sync" );
-        assertTrue( parse( configuration ).getFirst().roles().sync() );
-    }
-
-    @Test
-    void roles_that_are_not_wholly_said_leave_the_issuer_out()
-    {
-        final Map<String, String> configuration = github();
-        configuration.put( PREFIX + "github.roles.claim", "repository" );
-        configuration.put( PREFIX + "github.roles.mapping.0.value", "acme/site" );
-        configuration.put( PREFIX + "github.roles.mapping.0.role", "role:system.admin" );
-        assertEquals( 1, parse( configuration ).size() );
-
-        for ( final String role : new String[]{"system.admin", "group:system:admins", "user:system:su", "role:system.everyone",
-            "role:system.authenticated"} )
-        {
-            configuration.put( PREFIX + "github.roles.mapping.0.role", role );
-            assertTrue( parse( configuration ).isEmpty(), role );
-        }
-        configuration.put( PREFIX + "github.roles.mapping.0.role", "role:system.admin" );
-
-        configuration.put( PREFIX + "github.roles.syncMode", "replace" );
-        assertTrue( parse( configuration ).isEmpty() );
-        configuration.remove( PREFIX + "github.roles.syncMode" );
-
-        configuration.put( PREFIX + "github.roles.mapping.1.value", "acme/docs" );
-        assertTrue( parse( configuration ).isEmpty(), "a value without a role" );
+        assertEquals( List.of( PrincipalKey.from( "role:system.admin" ), PrincipalKey.from( "role:cms.cm.app" ) ),
+                      parse( configuration ).getFirst().accounts().getFirst().roles() );
     }
 
     @Test

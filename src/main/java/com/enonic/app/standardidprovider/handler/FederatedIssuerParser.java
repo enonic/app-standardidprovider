@@ -35,7 +35,7 @@ final class FederatedIssuerParser
      */
     private static final Set<String> UNIDENTIFYING_CLAIMS = Set.of( "sub", "iss", "aud", "exp", "nbf", "iat", "jti" );
 
-    private static final Set<String> SETTINGS = Set.of( "issuer", "jwksUri", "audience", "flow", "createAccount" );
+    private static final Set<String> SETTINGS = Set.of( "issuer", "jwksUri", "audience", "flow" );
 
     private static final Set<PrincipalKey> UNGRANTABLE_ROLES = Set.of( RoleKeys.EVERYONE, RoleKeys.AUTHENTICATED );
 
@@ -85,15 +85,13 @@ final class FederatedIssuerParser
         final String flow = properties.get( "flow" );
         check( flow == null || NAME.matcher( flow ).matches(), "flow holds other than letters, digits, dashes and underscores" );
 
-        final String createAccount = properties.getOrDefault( "createAccount", "false" );
-        check( Set.of( "true", "false" ).contains( createAccount ), "createAccount is neither true nor false" );
-
         final Map<String, String> subjects = new TreeMap<>();
         final Map<String, Map<String, String>> claims = new TreeMap<>();
+        final Map<String, List<PrincipalKey>> roles = new TreeMap<>();
         properties.forEach( ( key, value ) -> {
             if ( !key.startsWith( "account." ) )
             {
-                check( SETTINGS.contains( key ) || key.startsWith( "roles." ), "[" + key + "] is not a setting" );
+                check( SETTINGS.contains( key ), "[" + key + "] is not a setting" );
                 return;
             }
             final String[] parts = key.substring( "account.".length() ).split( "\\.", 3 );
@@ -101,6 +99,10 @@ final class FederatedIssuerParser
             if ( parts.length == 2 && "subject".equals( parts[1] ) )
             {
                 subjects.put( parts[0], value );
+            }
+            else if ( parts.length == 2 && "roles".equals( parts[1] ) )
+            {
+                roles.put( parts[0], Stream.of( value.split( "," ) ).map( String::trim ).map( FederatedIssuerParser::role ).toList() );
             }
             else if ( parts.length == 3 && "claims".equals( parts[1] ) )
             {
@@ -120,63 +122,16 @@ final class FederatedIssuerParser
             .map( account -> {
                 check( ACCOUNT_NAME.matcher( account ).matches() && !RESERVED_ACCOUNTS.contains( account ),
                        "[" + account + "] cannot be an account" );
-                return new FederatedIssuer.Account( account, subjects.get( account ), claims.getOrDefault( account, Map.of() ) );
+                return new FederatedIssuer.Account( account, subjects.get( account ), claims.getOrDefault( account, Map.of() ),
+                                                    roles.getOrDefault( account, List.of() ) );
             } )
             .toList();
         check( !accounts.isEmpty(), "it names no account" );
+        roles.keySet()
+            .forEach( account -> check( subjects.containsKey( account ) || claims.containsKey( account ),
+                                        "account [" + account + "] has roles and nothing a token must carry" ) );
 
-        return new FederatedIssuer( name, issuer, jwksUri, audience, flow, accounts, Boolean.parseBoolean( createAccount ),
-                                    roles( properties ) );
-    }
-
-    private static FederatedIssuer.Roles roles( final Map<String, String> properties )
-    {
-        final Map<String, String> values = new TreeMap<>();
-        final Map<String, String> roles = new TreeMap<>();
-        String claim = null;
-        String syncMode = "add";
-        for ( final Map.Entry<String, String> property : properties.entrySet() )
-        {
-            final String key = property.getKey();
-            if ( !key.startsWith( "roles." ) )
-            {
-                continue;
-            }
-            final String value = property.getValue();
-            check( !value.isEmpty(), "[" + key + "] is empty" );
-            final String[] parts = key.substring( "roles.".length() ).split( "\\." );
-            if ( parts.length == 1 && "claim".equals( parts[0] ) )
-            {
-                claim = value;
-            }
-            else if ( parts.length == 1 && "syncMode".equals( parts[0] ) )
-            {
-                syncMode = value;
-            }
-            else if ( parts.length == 3 && "mapping".equals( parts[0] ) && "value".equals( parts[2] ) )
-            {
-                values.put( parts[1], value );
-            }
-            else if ( parts.length == 3 && "mapping".equals( parts[0] ) && "role".equals( parts[2] ) )
-            {
-                roles.put( parts[1], value );
-            }
-            else
-            {
-                throw new IllegalArgumentException( "[" + key + "] is not a setting" );
-            }
-        }
-        if ( claim == null && values.isEmpty() && roles.isEmpty() && !properties.containsKey( "roles.syncMode" ) )
-        {
-            return null;
-        }
-        check( claim != null, "roles.claim is not set" );
-        check( Set.of( "add", "sync" ).contains( syncMode ), "roles.syncMode is neither add nor sync" );
-        check( !values.isEmpty() && values.keySet().equals( roles.keySet() ), "a roles.mapping lacks its value or its role" );
-
-        final List<FederatedIssuer.Mapping> mapping =
-            values.entrySet().stream().map( entry -> new FederatedIssuer.Mapping( entry.getValue(), role( roles.get( entry.getKey() ) ) ) ).toList();
-        return new FederatedIssuer.Roles( claim, mapping, "sync".equals( syncMode ) );
+        return new FederatedIssuer( name, issuer, jwksUri, audience, flow, accounts );
     }
 
     private static PrincipalKey role( final String value )

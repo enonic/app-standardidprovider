@@ -1,15 +1,12 @@
 package com.enonic.app.standardidprovider.handler;
 
 import java.security.interfaces.RSAPublicKey;
-import java.util.HashSet;
 import java.util.LinkedHashSet;
 import java.util.List;
-import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.function.Supplier;
-import java.util.stream.Collectors;
 
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -167,24 +164,16 @@ public class JwtHandler
             return accounts.isEmpty() ? "the token matches no account" : "the token matches more than one account";
         }
 
-        final PrincipalKey userKey = PrincipalKey.ofUser( IdProviderKey.system(), accounts.getFirst().name() );
-        final User user = createContext().callWith( () -> supplyUser( userKey, issuer.createAccount() ) );
-        if ( user == null )
-        {
-            return "[" + userKey + "] does not exist";
-        }
-        final Set<PrincipalKey> added = new HashSet<>();
-        final Set<PrincipalKey> removed = new HashSet<>();
-        if ( issuer.roles() != null )
-        {
-            createContext().runWith( () -> applyRoles( userKey, issuer.roles(), decodedJwt, added, removed ) );
-        }
+        final FederatedIssuer.Account account = accounts.getFirst();
+        final PrincipalKey userKey = PrincipalKey.ofUser( IdProviderKey.system(), account.name() );
+        final User user = createContext().callWith( () -> supplyUser( userKey ) );
+        final Set<PrincipalKey> added = createContext().callWith( () -> giveRoles( userKey, account.roles() ) );
         final AuthenticationInfo authenticationInfo = authenticate( user );
         if ( !authenticationInfo.isAuthenticated() )
         {
             return "[" + userKey + "] cannot log in";
         }
-        ContextAccessor.current().getLocalScope().setAttribute( withRoles( authenticationInfo, added, removed ) );
+        ContextAccessor.current().getLocalScope().setAttribute( withRoles( authenticationInfo, added ) );
         LOG.debug( "Login by issuer [{}] as [{}]", issuer.name(), userKey );
         return null;
     }
@@ -207,10 +196,10 @@ public class JwtHandler
         } );
     }
 
-    private User supplyUser( final PrincipalKey userKey, final boolean create )
+    private User supplyUser( final PrincipalKey userKey )
     {
         final User existing = findUser( userKey.toString() );
-        if ( existing != null || !create )
+        if ( existing != null )
         {
             return existing;
         }
@@ -232,98 +221,56 @@ public class JwtHandler
     }
 
     /**
-     * Gives the account every mapped role its token names and, when syncing, takes every mapped role the token does
-     * not name. Roles outside the mapping are left as they are. A role that cannot be changed is logged and skipped.
+     * Gives the account the roles the configuration lists for it and it does not hold. A role that cannot be given is
+     * logged and skipped.
+     *
+     * @return the roles given now
      */
-    private void applyRoles( final PrincipalKey userKey, final FederatedIssuer.Roles roles, final DecodedJWT decodedJwt,
-                             final Set<PrincipalKey> added, final Set<PrincipalKey> removed )
+    private Set<PrincipalKey> giveRoles( final PrincipalKey userKey, final List<PrincipalKey> roles )
     {
-        final SecurityService securityService = securityServiceSupplier.get();
-        final List<String> values = claimValues( decodedJwt, roles.claim() );
-        final Set<PrincipalKey> desired = roles.mapping()
-            .stream()
-            .filter( mapping -> values.contains( mapping.value() ) )
-            .map( FederatedIssuer.Mapping::role )
-            .collect( Collectors.toSet() );
-        final Set<PrincipalKey> current = securityService.getMemberships( userKey ).getSet();
-
-        for ( final PrincipalKey role : desired )
+        final Set<PrincipalKey> added = new LinkedHashSet<>();
+        if ( roles.isEmpty() )
         {
-            if ( !current.contains( role ) && changeMembership( role, userKey, true ) )
+            return added;
+        }
+        final Set<PrincipalKey> current = securityServiceSupplier.get().getMemberships( userKey ).getSet();
+        for ( final PrincipalKey role : roles )
+        {
+            if ( !current.contains( role ) && giveRole( role, userKey ) )
             {
                 added.add( role );
             }
         }
-        if ( roles.sync() )
-        {
-            for ( final FederatedIssuer.Mapping mapping : roles.mapping() )
-            {
-                final PrincipalKey role = mapping.role();
-                if ( current.contains( role ) && !desired.contains( role ) && !removed.contains( role ) &&
-                    changeMembership( role, userKey, false ) )
-                {
-                    removed.add( role );
-                }
-            }
-        }
+        return added;
     }
 
-    private boolean changeMembership( final PrincipalKey role, final PrincipalKey userKey, final boolean add )
+    private boolean giveRole( final PrincipalKey role, final PrincipalKey userKey )
     {
-        final PrincipalRelationship relationship = PrincipalRelationship.from( role ).to( userKey );
         try
         {
-            if ( add )
-            {
-                securityServiceSupplier.get().addRelationship( relationship );
-            }
-            else
-            {
-                securityServiceSupplier.get().removeRelationship( relationship );
-            }
-            LOG.info( "{} [{}] {} [{}]", add ? "Added" : "Removed", userKey, add ? "to" : "from", role );
+            securityServiceSupplier.get().addRelationship( PrincipalRelationship.from( role ).to( userKey ) );
+            LOG.info( "Added [{}] to [{}]", userKey, role );
             return true;
         }
         catch ( RuntimeException e )
         {
-            LOG.warn( "Could not {} [{}] {} [{}]: {}", add ? "add" : "remove", userKey, add ? "to" : "from", role, e.getMessage() );
+            LOG.warn( "Could not add [{}] to [{}]: {}", userKey, role, e.getMessage() );
             return false;
         }
     }
 
     /**
-     * The login with the roles this request changed: memberships are read from an index that may not show them yet.
+     * The login with the roles this request gave: memberships are read from an index that may not show them yet.
      */
-    private static AuthenticationInfo withRoles( final AuthenticationInfo info, final Set<PrincipalKey> added,
-                                                 final Set<PrincipalKey> removed )
+    private static AuthenticationInfo withRoles( final AuthenticationInfo info, final Set<PrincipalKey> added )
     {
-        if ( added.isEmpty() && removed.isEmpty() )
+        if ( added.isEmpty() )
         {
             return info;
         }
         final Set<PrincipalKey> principals = new LinkedHashSet<>( info.getPrincipals().getSet() );
-        principals.removeAll( removed );
         principals.addAll( added );
         return AuthenticationInfo.create().user( info.getUser() ).principals( principals ).build();
-    }
-
-    /**
-     * The text values of a claim. A name holding a colon is one name, any other is a dotted path into the claims.
-     */
-    private static List<String> claimValues( final DecodedJWT decodedJwt, final String path )
-    {
-        final String[] keys = path.contains( ":" ) ? new String[]{path} : path.split( "\\." );
-        final Claim claim = decodedJwt.getClaim( keys[0] );
-        Object value = claim.isMissing() || claim.isNull() ? null : claim.as( Object.class );
-        for ( int i = 1; i < keys.length; i++ )
-        {
-            value = value instanceof Map<?, ?> map ? map.get( keys[i] ) : null;
-        }
-        if ( value instanceof String text )
-        {
-            return List.of( text );
-        }
-        return value instanceof List<?> list ? list.stream().filter( String.class::isInstance ).map( String.class::cast ).toList() : List.of();
     }
 
     private User findUser( String userKey )
