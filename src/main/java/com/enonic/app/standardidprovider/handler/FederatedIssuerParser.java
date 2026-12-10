@@ -61,7 +61,11 @@ final class FederatedIssuerParser
     {
     }
 
-    static List<FederatedIssuer> parse( final Map<String, String> configuration )
+    /**
+     * @param configuration the properties of the configuration, among them ones of the framework's own that hold no
+     *                      text, such as the number of the component
+     */
+    static List<FederatedIssuer> parse( final Map<String, ?> configuration )
     {
         final Map<String, FederatedIssuer> issuers = new TreeMap<>();
         blocks( configuration, ISSUER ).forEach( ( name, properties ) -> {
@@ -97,21 +101,24 @@ final class FederatedIssuerParser
             .toList();
     }
 
-    private static Map<String, Map<String, String>> blocks( final Map<String, String> configuration, final String prefix )
+    private static Map<String, Map<String, String>> blocks( final Map<String, ?> configuration, final String prefix )
     {
         final Map<String, Map<String, String>> blocks = new TreeMap<>();
-        configuration.forEach( ( key, value ) -> {
-            if ( key.startsWith( prefix ) )
+        for ( final Map.Entry<String, ?> entry : configuration.entrySet() )
+        {
+            final String key = entry.getKey();
+            if ( key == null || !key.startsWith( prefix ) )
             {
-                final String rest = key.substring( prefix.length() );
-                final int dot = rest.indexOf( '.' );
-                if ( dot > 0 && value != null )
-                {
-                    blocks.computeIfAbsent( rest.substring( 0, dot ), name -> new TreeMap<>() )
-                        .put( rest.substring( dot + 1 ), value.trim() );
-                }
+                continue;
             }
-        } );
+            final String rest = key.substring( prefix.length() );
+            final int dot = rest.indexOf( '.' );
+            if ( dot > 0 && entry.getValue() != null )
+            {
+                blocks.computeIfAbsent( rest.substring( 0, dot ), name -> new TreeMap<>() )
+                    .put( rest.substring( dot + 1 ), entry.getValue().toString().trim() );
+            }
+        }
         return blocks;
     }
 

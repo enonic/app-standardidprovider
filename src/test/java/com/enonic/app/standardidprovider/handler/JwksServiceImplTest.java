@@ -136,6 +136,28 @@ class JwksServiceImplTest
     }
 
     @Test
+    void keys_are_kept_for_their_hour_when_reading_them_again_fails()
+    {
+        service.getKey( JWKS, "first" );
+        published.set( null );
+        pass( Duration.ofSeconds( 61 ) );
+
+        assertTrue( service.getKey( JWKS, "made-up" ).isEmpty() );
+        assertEquals( 2, fetches.get() );
+        assertEquals( KEY, service.getKey( JWKS, "first" ).orElseThrow(), "the key read before" );
+        assertTrue( service.getKey( JWKS, "made-up" ).isEmpty() );
+        assertEquals( 2, fetches.get(), "not asked again within the minute" );
+
+        pass( Duration.ofMinutes( 59 ) );
+        assertTrue( service.getKey( JWKS, "first" ).isEmpty(), "past its hour" );
+        assertEquals( 3, fetches.get() );
+
+        pass( Duration.ofSeconds( 30 ) );
+        assertTrue( service.getKey( JWKS, "first" ).isEmpty() );
+        assertEquals( 3, fetches.get() );
+    }
+
+    @Test
     void only_signing_keys_with_an_id_count()
         throws Exception
     {

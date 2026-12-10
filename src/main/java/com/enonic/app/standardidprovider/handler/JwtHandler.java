@@ -2,6 +2,7 @@ package com.enonic.app.standardidprovider.handler;
 
 import java.security.PublicKey;
 import java.time.Instant;
+import java.util.ArrayList;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
@@ -88,9 +89,10 @@ public class JwtHandler
             .toList();
         if ( !issuers.isEmpty() )
         {
-            return issuers.stream()
-                .filter( issuer -> issuer.tokenHeader() == null )
-                .anyMatch( issuer -> federatedLogin( issuer, decodedJwt ) );
+            return federatedLogin( issuers.stream()
+                                       .filter( issuer -> issuer.tokenHeader() == null )
+                                       .map( issuer -> new Presented( issuer, decodedJwt ) )
+                                       .toList() );
         }
 
         final String kid = Objects.requireNonNull( decodedJwt.getKeyId() );
@@ -132,6 +134,7 @@ public class JwtHandler
         {
             return false;
         }
+        final List<Presented> presented = new ArrayList<>();
         for ( final FederatedIssuer issuer : config.getServiceAccountIssuers() )
         {
             final String token = issuer.tokenHeader() == null ? "" : header( issuer.tokenHeader() );
@@ -141,17 +144,22 @@ public class JwtHandler
             }
             try
             {
-                if ( federatedLogin( issuer, Jwt.parse( token ) ) )
-                {
-                    return true;
-                }
+                presented.add( new Presented( issuer, Jwt.parse( token ) ) );
             }
             catch ( IllegalArgumentException e )
             {
                 LOG.warn( "Login by issuer [{}] refused: {}", issuer.name(), e.getMessage() );
             }
         }
-        return false;
+        return federatedLogin( presented );
+    }
+
+    private record Presented(FederatedIssuer issuer, Jwt jwt)
+    {
+    }
+
+    private record Found(FederatedIssuer issuer, FederatedIssuer.Account account, Jwt jwt)
+    {
     }
 
     private String header( final String name )
@@ -168,25 +176,53 @@ public class JwtHandler
             .orElse( "" );
     }
 
-    private boolean federatedLogin( final FederatedIssuer issuer, final Jwt decodedJwt )
+    /**
+     * Logs in the one account the tokens are for. Two blocks of the configuration may name one issuer, so the account is
+     * looked for under every issuer a token was presented to, and a request that is for an account under two of them is
+     * refused as one that is for two accounts under one.
+     */
+    private boolean federatedLogin( final List<Presented> presented )
     {
-        final String refusal = federatedRefusal( issuer, decodedJwt );
-        if ( refusal != null )
+        final List<Found> found = new ArrayList<>();
+        for ( final Presented token : presented )
         {
-            if ( NO_ACCOUNT.equals( refusal ) && issuer.tokenHeader() != null )
+            final FederatedIssuer issuer = token.issuer();
+            final Object result = accountOrRefusal( issuer, token.jwt() );
+            if ( result instanceof FederatedIssuer.Account account )
             {
-                LOG.debug( "Login by issuer [{}] refused: {}", issuer.name(), refusal );
+                found.add( new Found( issuer, account, token.jwt() ) );
+            }
+            else if ( NO_ACCOUNT.equals( result ) && issuer.tokenHeader() != null )
+            {
+                LOG.debug( "Login by issuer [{}] refused: {}", issuer.name(), result );
             }
             else
             {
-                LOG.warn( "Login by issuer [{}] refused: {}", issuer.name(), refusal );
+                LOG.warn( "Login by issuer [{}] refused: {}", issuer.name(), result );
+            }
+        }
+        if ( found.size() != 1 )
+        {
+            if ( !found.isEmpty() )
+            {
+                LOG.warn( "Login refused: the request is for accounts of more than one issuer, {}",
+                          found.stream().map( one -> one.issuer().name() ).toList() );
             }
             return false;
         }
-        return true;
+        final Found one = found.getFirst();
+        final String refusal = login( one.issuer(), one.account(), one.jwt() );
+        if ( refusal != null )
+        {
+            LOG.warn( "Login by issuer [{}] refused: {}", one.issuer().name(), refusal );
+        }
+        return refusal == null;
     }
 
-    private String federatedRefusal( final FederatedIssuer issuer, final Jwt decodedJwt )
+    /**
+     * @return the account of the issuer the token is for, or why there is none, in words for the log
+     */
+    private Object accountOrRefusal( final FederatedIssuer issuer, final Jwt decodedJwt )
     {
         if ( decodedJwt.getKeyId() == null )
         {
@@ -227,7 +263,14 @@ public class JwtHandler
             return accounts.isEmpty() ? NO_ACCOUNT : "the token matches more than one account";
         }
 
-        final FederatedIssuer.Account account = accounts.getFirst();
+        return accounts.getFirst();
+    }
+
+    /**
+     * @return null when the request is logged in, or why it is not, in words for the log
+     */
+    private String login( final FederatedIssuer issuer, final FederatedIssuer.Account account, final Jwt decodedJwt )
+    {
         final PrincipalKey userKey = PrincipalKey.ofUser( IdProviderKey.system(), account.name() );
         final User user = createContext().callWith( () -> supplyUser( userKey ) );
         final Set<PrincipalKey> added = createContext().callWith( () -> giveRoles( userKey, account.roles() ) );

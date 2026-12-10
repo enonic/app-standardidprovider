@@ -2,6 +2,7 @@ package com.enonic.app.standardidprovider.handler;
 
 import java.io.IOException;
 import java.io.InputStream;
+import java.io.UncheckedIOException;
 import java.math.BigInteger;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
@@ -27,7 +28,11 @@ import java.util.Base64;
 import java.util.HashMap;
 import java.util.Map;
 import java.util.Optional;
+import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.ExecutionException;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.TimeoutException;
 
 import javax.net.ssl.SSLContext;
 import javax.net.ssl.TrustManagerFactory;
@@ -85,27 +90,27 @@ public class JwksServiceImpl
         final Keys keys = cache.compute( source, ( key, held ) -> {
             final Instant now = clock.instant();
             final boolean fresh = held != null && now.isBefore( held.readAt.plus( KEEP ) );
-            final boolean mayRetry = held == null || !now.isBefore( held.readAt.plus( RETRY ) );
-            if ( fresh && ( held.byId.containsKey( keyId ) || !mayRetry ) )
+            final Map<String, PublicKey> usable = fresh ? held.byId : Map.of();
+            if ( usable.containsKey( keyId ) )
             {
                 return held;
             }
-            return mayRetry ? read( key, now ) : held;
+            final boolean mayRead = held == null || !now.isBefore( held.triedAt.plus( RETRY ) );
+            if ( !mayRead )
+            {
+                return fresh ? held : new Keys( usable, held.readAt, held.triedAt );
+            }
+            try
+            {
+                return new Keys( parse( fetcher.fetch( key ) ), now, now );
+            }
+            catch ( IOException | RuntimeException e )
+            {
+                LOG.warn( "Cannot read the keys at [{}]: {}", key.uri(), e.getMessage() );
+                return new Keys( usable, fresh ? held.readAt : now, now );
+            }
         } );
         return Optional.ofNullable( keys.byId.get( keyId ) );
-    }
-
-    private Keys read( final JwksSource source, final Instant now )
-    {
-        try
-        {
-            return new Keys( parse( fetcher.fetch( source ) ), now );
-        }
-        catch ( IOException | RuntimeException e )
-        {
-            LOG.warn( "Cannot read the keys at [{}]: {}", source.uri(), e.getMessage() );
-            return new Keys( Map.of(), now );
-        }
     }
 
     static Map<String, PublicKey> parse( final byte[] jwks )
@@ -187,25 +192,48 @@ public class JwksServiceImpl
         }
         try (HttpClient client = clientBuilder.build())
         {
-            final HttpResponse<InputStream> response = client.send( request, HttpResponse.BodyHandlers.ofInputStream() );
-            try (InputStream body = response.body())
+            final CompletableFuture<byte[]> download =
+                client.sendAsync( request, HttpResponse.BodyHandlers.ofInputStream() ).thenApplyAsync( JwksServiceImpl::body );
+            try
             {
-                if ( response.statusCode() != 200 )
-                {
-                    throw new IOException( "answered " + response.statusCode() );
-                }
-                final byte[] bytes = body.readNBytes( MAX_BYTES + 1 );
-                if ( bytes.length > MAX_BYTES )
-                {
-                    throw new IOException( "answered more than " + MAX_BYTES + " bytes" );
-                }
-                return bytes;
+                return download.get( TIMEOUT.toMillis(), TimeUnit.MILLISECONDS );
+            }
+            catch ( TimeoutException e )
+            {
+                client.shutdownNow();
+                throw new IOException( "gave no full answer in " + TIMEOUT.toSeconds() + " seconds", e );
+            }
+            catch ( ExecutionException e )
+            {
+                final Throwable cause = e.getCause() instanceof UncheckedIOException ? e.getCause().getCause() : e.getCause();
+                throw cause instanceof IOException io ? io : new IOException( String.valueOf( cause.getMessage() ), cause );
             }
         }
         catch ( InterruptedException e )
         {
             Thread.currentThread().interrupt();
             throw new IOException( "interrupted", e );
+        }
+    }
+
+    private static byte[] body( final HttpResponse<InputStream> response )
+    {
+        try (InputStream body = response.body())
+        {
+            if ( response.statusCode() != 200 )
+            {
+                throw new IOException( "answered " + response.statusCode() );
+            }
+            final byte[] bytes = body.readNBytes( MAX_BYTES + 1 );
+            if ( bytes.length > MAX_BYTES )
+            {
+                throw new IOException( "answered more than " + MAX_BYTES + " bytes" );
+            }
+            return bytes;
+        }
+        catch ( IOException e )
+        {
+            throw new UncheckedIOException( e );
         }
     }
 
@@ -247,7 +275,12 @@ public class JwksServiceImpl
             throws IOException;
     }
 
-    private record Keys(Map<String, PublicKey> byId, Instant readAt)
+    /**
+     * @param byId    the keys, by the id a token names them with
+     * @param readAt  when they were read; they are kept for an hour
+     * @param triedAt when the address was last asked, with or without an answer; it is not asked again for a minute
+     */
+    private record Keys(Map<String, PublicKey> byId, Instant readAt, Instant triedAt)
     {
     }
 }

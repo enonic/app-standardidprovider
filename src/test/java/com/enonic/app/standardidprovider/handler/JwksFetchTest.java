@@ -8,6 +8,8 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.security.KeyStore;
+import java.time.Duration;
+import java.util.concurrent.Executors;
 
 import javax.net.ssl.KeyManagerFactory;
 import javax.net.ssl.SSLContext;
@@ -22,6 +24,7 @@ import com.sun.net.httpserver.HttpsServer;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
  * Reads keys from an address whose certificate no client trusts by default and which answers only a caller with a
@@ -76,6 +79,25 @@ class JwksFetchTest
             exchange.getResponseBody().write( body );
             exchange.close();
         } );
+        server.createContext( "/stalls", exchange -> {
+            exchange.sendResponseHeaders( 200, 0 );
+            exchange.getResponseBody().write( '{' );
+            exchange.getResponseBody().flush();
+            try
+            {
+                Thread.sleep( 20_000 );
+            }
+            catch ( InterruptedException e )
+            {
+                Thread.currentThread().interrupt();
+            }
+            exchange.close();
+        } );
+        server.setExecutor( Executors.newCachedThreadPool( runnable -> {
+            final Thread thread = new Thread( runnable );
+            thread.setDaemon( true );
+            return thread;
+        } ) );
         server.start();
         uri = URI.create( "https://localhost:" + server.getAddress().getPort() + "/jwks" );
     }
@@ -119,6 +141,17 @@ class JwksFetchTest
 
         final Path wrong = Files.writeString( dir.resolve( "wrong" ), "another.token" );
         assertThrows( IOException.class, () -> JwksServiceImpl.fetch( new JwksSource( uri, caCert, wrong ) ) );
+    }
+
+    @Test
+    void an_answer_that_does_not_end_is_given_up()
+    {
+        final URI stalls = URI.create( uri.toString().replace( "/jwks", "/stalls" ) );
+        final long started = System.nanoTime();
+
+        assertThrows( IOException.class, () -> JwksServiceImpl.fetch( new JwksSource( stalls, caCert, token ) ) );
+
+        assertTrue( Duration.ofNanos( System.nanoTime() - started ).toSeconds() < 8, "within the time one read may take" );
     }
 
     @Test

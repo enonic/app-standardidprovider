@@ -72,7 +72,8 @@ A `user` block lists an account. `deployer` is the login of the user, `user:syst
 
 A token logs in when it is signed with RS256 or ES256 by one of the issuer's keys, carries the issuer, an
 audience and an expiry time that has not passed, and matches every condition of exactly one of the
-issuer's accounts. A token that matches two accounts is refused. Claim values are compared as text,
+issuer's accounts. A token that matches two accounts is refused, also when they are under two blocks of
+one issuer. Claim values are compared as text,
 and a claim that holds a list or an object matches nothing. The claims `iss`, `aud`, `exp`,
 `nbf`, `iat` and `jti` are not accepted under `claims`.
 `idprovider.system.autologin.jwt.acceptLeewaySeconds` applies to these tokens, `maxLifetimeSeconds`

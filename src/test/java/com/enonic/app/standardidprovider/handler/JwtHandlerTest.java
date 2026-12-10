@@ -192,6 +192,27 @@ public class JwtHandlerTest
     }
 
     @Test
+    public void testATokenForAccountsUnderTwoBlocksOfOneIssuerIsRefused()
+        throws Exception
+    {
+        configurations.put( "issuer.again.iss", ISSUER );
+        configurations.put( "issuer.again.jwksUri", JWKS_URI );
+        configurations.put( "issuer.again.aud", AUDIENCE );
+        configurations.put( "user.admin2.issuer", "again" );
+        configurations.put( "user.admin2.claims.repository", "acme/site" );
+        configurations.put( "user.docs.issuer", "again" );
+        configurations.put( "user.docs.claims.repository", "acme/docs" );
+        trustGithub();
+
+        assertFalse( login( TestHelper.generateIssuerToken( ISSUER, AUDIENCE, "repo:acme/site", production(), 300 ) ) );
+        Mockito.verify( securityService, Mockito.never() ).authenticate( Mockito.any( AuthenticationToken.class ) );
+
+        assertTrue( login( TestHelper.generateIssuerToken( ISSUER, AUDIENCE, "repo:acme/docs:ref:refs/heads/main", Map.of(), 300 ) ),
+                    "an account under one of them only" );
+        assertEquals( "reader", loggedInAs() );
+    }
+
+    @Test
     public void testIssuerTokenLogsInTheAccountItsSubjectMatches()
         throws Exception
     {

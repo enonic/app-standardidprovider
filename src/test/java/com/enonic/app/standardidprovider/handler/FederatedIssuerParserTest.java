@@ -104,6 +104,19 @@ class FederatedIssuerParserTest
     }
 
     @Test
+    void properties_of_the_framework_that_hold_no_text_are_passed_over()
+    {
+        final Map<String, Object> configuration = new HashMap<>( github() );
+        configuration.put( "component.id", 42L );
+        configuration.put( "component.name", "config" );
+        configuration.put( "issuer.github.count", 3 );
+
+        assertTrue( FederatedIssuerParser.parse( configuration ).isEmpty(), "a number is the text of a setting, here an unknown one" );
+        configuration.remove( "issuer.github.count" );
+        assertEquals( 1, FederatedIssuerParser.parse( configuration ).size() );
+    }
+
+    @Test
     void an_issuer_whose_accounts_may_act_for_users()
     {
         final Map<String, String> configuration = github();
