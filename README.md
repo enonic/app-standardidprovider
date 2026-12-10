@@ -56,7 +56,7 @@ serviceAccount.reader.claims.sub = repo:acme/docs:ref:refs/heads/main
 | `impersonateHeader` | Optional. The issuer's accounts may then act for a user, named by key in that header. |
 | `impersonateUnknown` | Optional, with `impersonateHeader`. `refuse`, the default: a request that names no user who can be logged in is not logged in. `self`: the account then acts for itself. |
 | `aud` | The `aud` claim a token must carry. Several values are separated by commas, and one of them is enough. |
-| `tokenHeader` | Optional, `Authorization` by default, where the token is a bearer token. Another header is for a proxy on the way that keeps `Authorization` to itself: the issuer's tokens are then read from that header alone, as the bare token. |
+| `tokenHeader` | Optional, `Authorization` by default, where the token is a bearer token. Another header is for a proxy on the way that keeps `Authorization` to itself: the issuer's tokens are then read from that header alone, as the bare token. A token there that matches no account is logged at debug level only, as a proxy may put one on every user's request. |
 
 ### Service accounts
 
