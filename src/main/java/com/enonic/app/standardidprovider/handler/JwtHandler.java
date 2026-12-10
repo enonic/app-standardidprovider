@@ -14,6 +14,7 @@ import org.slf4j.LoggerFactory;
 
 import com.auth0.jwt.JWT;
 import com.auth0.jwt.algorithms.Algorithm;
+import com.auth0.jwt.exceptions.JWTDecodeException;
 import com.auth0.jwt.exceptions.JWTVerificationException;
 import com.auth0.jwt.interfaces.Claim;
 import com.auth0.jwt.interfaces.DecodedJWT;
@@ -88,7 +89,9 @@ public class JwtHandler
             .toList();
         if ( !issuers.isEmpty() )
         {
-            return issuers.stream().anyMatch( issuer -> federatedLogin( issuer, decodedJwt ) );
+            return issuers.stream()
+                .filter( issuer -> issuer.tokenHeader() == null )
+                .anyMatch( issuer -> federatedLogin( issuer, decodedJwt ) );
         }
 
         final String kid = Objects.requireNonNull( decodedJwt.getKeyId() );
@@ -115,6 +118,55 @@ public class JwtHandler
             }
         }
         return false;
+    }
+
+    /**
+     * Logs in the service account of a token that arrives in a header of its issuer's own, where a proxy on the way
+     * keeps {@code Authorization} to itself.
+     *
+     * @return whether the request is logged in
+     */
+    public boolean verifyHeaderAndLogin()
+    {
+        final StandardProviderConfigService config = standardProviderConfigServiceSupplier.get();
+        if ( !config.isAutologinJwtEnabled( IdProviderKey.system().toString() ) )
+        {
+            return false;
+        }
+        for ( final FederatedIssuer issuer : config.getServiceAccountIssuers() )
+        {
+            final String token = issuer.tokenHeader() == null ? "" : header( issuer.tokenHeader() );
+            if ( token.isEmpty() )
+            {
+                continue;
+            }
+            try
+            {
+                if ( federatedLogin( issuer, JWT.decode( token ) ) )
+                {
+                    return true;
+                }
+            }
+            catch ( JWTDecodeException e )
+            {
+                LOG.warn( "Login by issuer [{}] refused: {}", issuer.name(), e.getMessage() );
+            }
+        }
+        return false;
+    }
+
+    private String header( final String name )
+    {
+        return requestSupplier.get()
+            .getHeaders()
+            .entrySet()
+            .stream()
+            .filter( header -> name.equalsIgnoreCase( header.getKey() ) )
+            .map( Map.Entry::getValue )
+            .filter( Objects::nonNull )
+            .map( String::trim )
+            .findFirst()
+            .orElse( "" );
     }
 
     private boolean federatedLogin( final FederatedIssuer issuer, final DecodedJWT decodedJwt )
@@ -285,16 +337,7 @@ public class JwtHandler
      */
     private AuthenticationInfo impersonate( final AuthenticationInfo account, final FederatedIssuer.Impersonation impersonation )
     {
-        final String name = requestSupplier.get()
-            .getHeaders()
-            .entrySet()
-            .stream()
-            .filter( header -> impersonation.header().equalsIgnoreCase( header.getKey() ) )
-            .map( Map.Entry::getValue )
-            .filter( Objects::nonNull )
-            .map( String::trim )
-            .findFirst()
-            .orElse( "" );
+        final String name = header( impersonation.header() );
         if ( name.isEmpty() )
         {
             return null;

@@ -52,6 +52,7 @@ serviceAccount.reader.subject = repo:acme/docs:ref:refs/heads/main
 | `url` | The `iss` claim of the tokens. A token with this issuer is checked as this issuer's alone. |
 | `jwksUri` | The `https` address of the issuer's keys. Keys are kept for an hour and read again, at most once a minute, when a token names a key that is not among them. |
 | `audience` | The `aud` claim a token must carry. Several values are separated by commas, and one of them is enough. |
+| `tokenHeader` | Optional. The header the issuer's tokens arrive in, where a proxy on the way keeps `Authorization` to itself, as the Kubernetes API server's service proxy does. The issuer's tokens are then read from that header alone. |
 
 ### Service accounts
 

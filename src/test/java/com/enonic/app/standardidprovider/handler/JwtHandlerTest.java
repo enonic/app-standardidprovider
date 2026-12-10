@@ -467,4 +467,70 @@ public class JwtHandlerTest
 
         assertNotEquals( ALICE, loginOnBehalfOf( "alice" ).getUser().getKey() );
     }
+
+    private boolean loginWithoutAuthorization()
+    {
+        return runFunction( "/test/autologin-test.js", "autoLoginWithoutAuthorization" ).getValue( Boolean.class );
+    }
+
+    @Test
+    public void testIssuerTokenArrivesInTheHeaderTheIssuerNames()
+        throws Exception
+    {
+        configurations.put( "issuer.github.tokenHeader", "X-Workload-Token" );
+        trustGithub();
+        final String token = TestHelper.generateIssuerToken( ISSUER, AUDIENCE, "repo:acme/site", production(), 300 );
+
+        assertFalse( login( token ), "in Authorization it is not this issuer's" );
+        verify( securityService, never() ).authenticate( Mockito.any() );
+
+        this.portalRequest.getHeaders().put( "x-workload-token", token );
+        assertTrue( loginWithoutAuthorization() );
+        assertEquals( "deployer", loggedInAs() );
+    }
+
+    @Test
+    public void testATokenInAHeaderIsCheckedLikeAnyOther()
+        throws Exception
+    {
+        configurations.put( "issuer.github.tokenHeader", "X-Workload-Token" );
+        trustGithub();
+
+        this.portalRequest.getHeaders()
+            .put( "X-Workload-Token",
+                  TestHelper.generateIssuerToken( ISSUER, "https://other.example.com", "repo:acme/site", production(), 300 ) );
+        assertFalse( loginWithoutAuthorization() );
+
+        this.portalRequest.getHeaders()
+            .put( "X-Workload-Token",
+                  TestHelper.generateIssuerToken( "https://elsewhere.example.com", AUDIENCE, "repo:acme/site", production(), 300 ) );
+        assertFalse( loginWithoutAuthorization() );
+
+        this.portalRequest.getHeaders().put( "X-Workload-Token", "not a token" );
+        assertFalse( loginWithoutAuthorization() );
+
+        verify( securityService, never() ).authenticate( Mockito.any() );
+    }
+
+    @Test
+    public void testAHeaderNoIssuerNamesIsNotRead()
+        throws Exception
+    {
+        trustGithub();
+        this.portalRequest.getHeaders()
+            .put( "X-Workload-Token", TestHelper.generateIssuerToken( ISSUER, AUDIENCE, "repo:acme/site", production(), 300 ) );
+
+        assertFalse( loginWithoutAuthorization() );
+    }
+
+    @Test
+    public void testAnAccountsOwnTokenStillLogsInWhenAHeaderTokenIsRefused()
+        throws Exception
+    {
+        configurations.put( "issuer.github.tokenHeader", "X-Workload-Token" );
+        trustGithub();
+        this.portalRequest.getHeaders().put( "X-Workload-Token", "not a token" );
+
+        assertTrue( login( TestHelper.generateJwtToken( 10, Clock.fixed( Instant.now(), ZoneId.of( "UTC" ) ) ) ) );
+    }
 }

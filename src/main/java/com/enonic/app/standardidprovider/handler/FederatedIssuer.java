@@ -15,9 +15,11 @@ import com.enonic.xp.security.PrincipalKey;
  * @param url      the {@code iss} its tokens carry
  * @param jwksUri  where its signing keys are read
  * @param audience the audiences a token may be for
+ * @param tokenHeader the header its tokens arrive in, or null when they arrive as a bearer token in {@code Authorization}
  * @param accounts the service accounts that name the issuer
  */
-public record FederatedIssuer(String name, String url, URI jwksUri, List<String> audience, List<Account> accounts)
+public record FederatedIssuer(String name, String url, URI jwksUri, List<String> audience, String tokenHeader,
+                              List<Account> accounts)
 {
     public FederatedIssuer
     {

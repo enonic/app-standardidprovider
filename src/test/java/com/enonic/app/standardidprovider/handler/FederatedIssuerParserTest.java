@@ -65,6 +65,13 @@ class FederatedIssuerParserTest
     }
 
     @Test
+    void an_issuer_whose_tokens_arrive_in_a_header_of_its_own()
+    {
+        assertNull( parse( github() ).getFirst().tokenHeader() );
+        assertEquals( "X-Workload-Token", parse( with( "issuer.github.tokenHeader", "X-Workload-Token" ) ).getFirst().tokenHeader() );
+    }
+
+    @Test
     void nothing_without_configuration()
     {
         assertTrue( parse( Map.of( "idprovider.system.autologin.jwt.enabled", "true" ) ).isEmpty() );
@@ -103,6 +110,9 @@ class FederatedIssuerParserTest
         assertNoIssuer( "issuer.github.audience", null );
         assertNoIssuer( "issuer.github.audience", " , " );
         assertNoIssuer( "issuer.github.flow", "github" );
+        assertNoIssuer( "issuer.github.tokenHeader", "Authorization" );
+        assertNoIssuer( "issuer.github.tokenHeader", "X Token" );
+        assertNoIssuer( "issuer.github.tokenHeader", "" );
         assertNoIssuer( "issuer.github.createAccount", "true" );
         assertNoIssuer( "issuer.github.account.reader.subject", "repo:acme/site" );
     }

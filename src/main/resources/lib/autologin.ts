@@ -2,7 +2,7 @@
 import type { Request } from '@enonic-types/core';
 
 import { basicLogin } from './basicauth';
-import { bearerLogin } from './jwt';
+import { bearerLogin, headerLogin } from './jwt';
 
 const BEARER_SCHEME = /^bearer\s+/i;
 const BASIC_SCHEME = /^basic\s+/i;
@@ -18,6 +18,10 @@ const isBasicFlowEnabled = (req: Request): boolean => {
 
 export const autoLogin = function (req: Request) {
     try {
+        if (headerLogin()) {
+            return true;
+        }
+
         const authHeader = req.getHeader('Authorization');
         if (!authHeader) {
             return false;

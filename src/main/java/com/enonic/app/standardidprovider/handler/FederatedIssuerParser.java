@@ -43,7 +43,7 @@ final class FederatedIssuerParser
      */
     private static final Set<String> UNIDENTIFYING_CLAIMS = Set.of( "sub", "iss", "aud", "exp", "nbf", "iat", "jti" );
 
-    private static final Set<String> ISSUER_SETTINGS = Set.of( "url", "jwksUri", "audience" );
+    private static final Set<String> ISSUER_SETTINGS = Set.of( "url", "jwksUri", "audience", "tokenHeader" );
 
     private static final Set<String> ACCOUNT_SETTINGS =
         Set.of( "issuer", "subject", "roles", "impersonate.header", "impersonate.idProvider" );
@@ -84,7 +84,7 @@ final class FederatedIssuerParser
 
         return issuers.values()
             .stream()
-            .map( issuer -> new FederatedIssuer( issuer.name(), issuer.url(), issuer.jwksUri(), issuer.audience(),
+            .map( issuer -> new FederatedIssuer( issuer.name(), issuer.url(), issuer.jwksUri(), issuer.audience(), issuer.tokenHeader(),
                                                  accounts.getOrDefault( issuer.name(), List.of() ) ) )
             .toList();
     }
@@ -118,7 +118,10 @@ final class FederatedIssuerParser
             Stream.of( required( properties, "audience" ).split( "," ) ).map( String::trim ).filter( value -> !value.isEmpty() ).toList();
         check( !audience.isEmpty(), "audience is empty" );
 
-        return new FederatedIssuer( name, url, jwksUri, audience, List.of() );
+        final String tokenHeader = properties.get( "tokenHeader" );
+        check( tokenHeader == null || isOwnHeader( tokenHeader ), "[" + tokenHeader + "] cannot be the tokenHeader" );
+
+        return new FederatedIssuer( name, url, jwksUri, audience, tokenHeader, List.of() );
     }
 
     private static FederatedIssuer.Account account( final String name, final Map<String, String> properties )
@@ -160,8 +163,7 @@ final class FederatedIssuerParser
             return null;
         }
         check( header != null && idProvider != null, "impersonate needs both a header and an idProvider" );
-        check( HEADER_NAME.matcher( header ).matches() && !"authorization".equalsIgnoreCase( header ),
-               "[" + header + "] cannot be the impersonate header" );
+        check( isOwnHeader( header ), "[" + header + "] cannot be the impersonate header" );
         try
         {
             return new FederatedIssuer.Impersonation( header, IdProviderKey.from( idProvider ) );
@@ -170,6 +172,11 @@ final class FederatedIssuerParser
         {
             throw new IllegalArgumentException( "[" + idProvider + "] cannot be an id provider" );
         }
+    }
+
+    private static boolean isOwnHeader( final String header )
+    {
+        return HEADER_NAME.matcher( header ).matches() && !"authorization".equalsIgnoreCase( header );
     }
 
     private static PrincipalKey role( final String value )

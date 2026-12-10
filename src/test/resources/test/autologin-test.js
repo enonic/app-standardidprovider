@@ -36,3 +36,11 @@ exports.autoLoginBasicWithFlows = function (user, password, flows) {
     request.idProviderSettings = {flows: flows.split(','), audience: [], scopes: {}};
     return autoLoginLib.autoLogin(request);
 };
+
+exports.autoLoginWithoutAuthorization = function () {
+    return autoLoginLib.autoLogin({
+        getHeader: function () {
+            return null;
+        }
+    });
+};
