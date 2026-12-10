@@ -56,7 +56,7 @@ public class JwtHandlerTest
 
     private static final String AUDIENCE = "https://xp.example.com";
 
-    private static final String DEPLOYER_ACCOUNT = "serviceAccount.deployer.";
+    private static final String DEPLOYER_ACCOUNT = "user.deployer.";
 
     private final Map<String, String> configurations = new HashMap<>();
 
@@ -151,8 +151,8 @@ public class JwtHandlerTest
         configurations.put( DEPLOYER_ACCOUNT + "issuer", "github" );
         configurations.put( DEPLOYER_ACCOUNT + "claims.repository_id", "89012345" );
         configurations.put( DEPLOYER_ACCOUNT + "claims.environment", "production" );
-        configurations.put( "serviceAccount.reader.issuer", "github" );
-        configurations.put( "serviceAccount.reader.claims.sub", "repo:acme/docs:ref:refs/heads/main" );
+        configurations.put( "user.reader.issuer", "github" );
+        configurations.put( "user.reader.claims.sub", "repo:acme/docs:ref:refs/heads/main" );
         standardProviderConfig.activate( configurations );
 
         for ( final String name : new String[]{"deployer", "reader"} )

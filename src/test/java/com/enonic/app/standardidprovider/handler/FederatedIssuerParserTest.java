@@ -22,9 +22,9 @@ class FederatedIssuerParserTest
         configuration.put( "issuer.github.iss", "https://token.actions.githubusercontent.com" );
         configuration.put( "issuer.github.jwksUri", "https://token.actions.githubusercontent.com/.well-known/jwks" );
         configuration.put( "issuer.github.aud", "https://xp.example.com, https://xp.example.com/admin" );
-        configuration.put( "serviceAccount.deployer.issuer", "github" );
-        configuration.put( "serviceAccount.deployer.claims.repository_id", "89012345" );
-        configuration.put( "serviceAccount.deployer.claims.environment", "production" );
+        configuration.put( "user.deployer.issuer", "github" );
+        configuration.put( "user.deployer.claims.repository_id", "89012345" );
+        configuration.put( "user.deployer.claims.environment", "production" );
         return configuration;
     }
 
@@ -45,8 +45,8 @@ class FederatedIssuerParserTest
     void an_issuer_with_the_accounts_that_name_it()
     {
         final Map<String, String> configuration = github();
-        configuration.put( "serviceAccount.reader.issuer", "github" );
-        configuration.put( "serviceAccount.reader.claims.sub", "repo:acme/site:ref:refs/heads/main" );
+        configuration.put( "user.reader.issuer", "github" );
+        configuration.put( "user.reader.claims.sub", "repo:acme/site:ref:refs/heads/main" );
         configuration.put( "idprovider.system.autologin.jwt.enabled", "true" );
 
         final List<FederatedIssuer> issuers = parse( configuration );
@@ -97,7 +97,7 @@ class FederatedIssuerParserTest
     void an_account_with_the_roles_it_is_given()
     {
         final Map<String, String> configuration = github();
-        configuration.put( "serviceAccount.deployer.roles", "role:system.admin, role:cms.cm.app" );
+        configuration.put( "user.deployer.roles", "role:system.admin, role:cms.cm.app" );
 
         assertEquals( List.of( PrincipalKey.from( "role:system.admin" ), PrincipalKey.from( "role:cms.cm.app" ) ),
                       parse( configuration ).getFirst().accounts().getFirst().roles() );
@@ -152,24 +152,24 @@ class FederatedIssuerParserTest
     @Test
     void an_account_that_could_let_in_more_than_it_says_is_left_out()
     {
-        assertNoAccount( "serviceAccount.deployer.issuer", null );
-        assertNoAccount( "serviceAccount.deployer.issuer", "gitlab" );
-        assertNoAccount( "serviceAccount.deployer.claims.iss", "https://token.actions.githubusercontent.com" );
-        assertNoAccount( "serviceAccount.deployer.claims.aud", "https://xp.example.com" );
-        assertNoAccount( "serviceAccount.deployer.claims.exp", "1796900000" );
-        assertNoAccount( "serviceAccount.deployer.claims.sub", "" );
-        assertNoAccount( "serviceAccount.deployer.sub", "repo:acme/site" );
-        assertNoAccount( "serviceAccount.deployer.subject", "repo:acme/site" );
-        assertNoAccount( "serviceAccount.deployer.role", "role:system.admin" );
-        assertNoAccount( "serviceAccount.deployer.roles", "" );
-        assertNoAccount( "serviceAccount.deployer.roles", "system.admin" );
-        assertNoAccount( "serviceAccount.deployer.roles", "role:system.admin, group:system:admins" );
-        assertNoAccount( "serviceAccount.deployer.roles", "user:system:su" );
-        assertNoAccount( "serviceAccount.deployer.roles", "role:system.everyone" );
-        assertNoAccount( "serviceAccount.deployer.roles", "role:system.authenticated" );
-        assertNoAccount( "serviceAccount.deployer.impersonate.header", "X-On-Behalf-Of" );
-        assertNoAccount( "serviceAccount.deployer.impersonate.idProvider", "enonic-cloud" );
-        assertNoAccount( "serviceAccount.deployer.impersonateHeader", "X-On-Behalf-Of" );
+        assertNoAccount( "user.deployer.issuer", null );
+        assertNoAccount( "user.deployer.issuer", "gitlab" );
+        assertNoAccount( "user.deployer.claims.iss", "https://token.actions.githubusercontent.com" );
+        assertNoAccount( "user.deployer.claims.aud", "https://xp.example.com" );
+        assertNoAccount( "user.deployer.claims.exp", "1796900000" );
+        assertNoAccount( "user.deployer.claims.sub", "" );
+        assertNoAccount( "user.deployer.sub", "repo:acme/site" );
+        assertNoAccount( "user.deployer.subject", "repo:acme/site" );
+        assertNoAccount( "user.deployer.role", "role:system.admin" );
+        assertNoAccount( "user.deployer.roles", "" );
+        assertNoAccount( "user.deployer.roles", "system.admin" );
+        assertNoAccount( "user.deployer.roles", "role:system.admin, group:system:admins" );
+        assertNoAccount( "user.deployer.roles", "user:system:su" );
+        assertNoAccount( "user.deployer.roles", "role:system.everyone" );
+        assertNoAccount( "user.deployer.roles", "role:system.authenticated" );
+        assertNoAccount( "user.deployer.impersonate.header", "X-On-Behalf-Of" );
+        assertNoAccount( "user.deployer.impersonate.idProvider", "enonic-cloud" );
+        assertNoAccount( "user.deployer.impersonateHeader", "X-On-Behalf-Of" );
     }
 
     @Test
@@ -177,7 +177,7 @@ class FederatedIssuerParserTest
     {
         final Map<String, String> configuration = github();
         configuration.keySet().removeIf( key -> key.contains( ".claims." ) );
-        configuration.put( "serviceAccount.deployer.roles", "role:system.admin" );
+        configuration.put( "user.deployer.roles", "role:system.admin" );
 
         assertTrue( accounts( configuration ).isEmpty() );
     }
@@ -188,8 +188,8 @@ class FederatedIssuerParserTest
         for ( final String name : new String[]{"su", "anonymous", "Deployer", "-deployer"} )
         {
             final Map<String, String> configuration = github();
-            configuration.put( "serviceAccount." + name + ".issuer", "github" );
-            configuration.put( "serviceAccount." + name + ".claims.sub", "repo:acme/site" );
+            configuration.put( "user." + name + ".issuer", "github" );
+            configuration.put( "user." + name + ".claims.sub", "repo:acme/site" );
 
             assertEquals( List.of( "deployer" ), accounts( configuration ), name );
         }
@@ -202,10 +202,10 @@ class FederatedIssuerParserTest
         configuration.put( "issuer.google.iss", "https://accounts.google.com" );
         configuration.put( "issuer.google.jwksUri", "http://www.googleapis.com/oauth2/v3/certs" );
         configuration.put( "issuer.google.aud", "https://xp.example.com" );
-        configuration.put( "serviceAccount.importer.issuer", "google" );
-        configuration.put( "serviceAccount.importer.claims.sub", "112233445566778899" );
-        configuration.put( "serviceAccount.reader.issuer", "github" );
-        configuration.put( "serviceAccount.reader.claims.iss", "https://token.actions.githubusercontent.com" );
+        configuration.put( "user.importer.issuer", "google" );
+        configuration.put( "user.importer.claims.sub", "112233445566778899" );
+        configuration.put( "user.reader.issuer", "github" );
+        configuration.put( "user.reader.claims.iss", "https://token.actions.githubusercontent.com" );
 
         assertEquals( List.of( "github" ), parse( configuration ).stream().map( FederatedIssuer::name ).toList() );
         assertEquals( List.of( "deployer" ), accounts( configuration ) );

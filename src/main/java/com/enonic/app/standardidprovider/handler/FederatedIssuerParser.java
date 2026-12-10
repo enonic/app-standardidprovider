@@ -29,7 +29,7 @@ final class FederatedIssuerParser
 
     private static final String ISSUER = "issuer.";
 
-    private static final String SERVICE_ACCOUNT = "serviceAccount.";
+    private static final String USER = "user.";
 
     private static final Pattern NAME = Pattern.compile( "[A-Za-z0-9_-]+" );
 
@@ -71,7 +71,7 @@ final class FederatedIssuerParser
         } );
 
         final Map<String, List<FederatedIssuer.Account>> accounts = new TreeMap<>();
-        blocks( configuration, SERVICE_ACCOUNT ).forEach( ( name, properties ) -> {
+        blocks( configuration, USER ).forEach( ( name, properties ) -> {
             try
             {
                 final String issuer = required( properties, "issuer" );
@@ -80,7 +80,7 @@ final class FederatedIssuerParser
             }
             catch ( IllegalArgumentException e )
             {
-                LOG.warn( "Service account [{}] is ignored: {}", name, e.getMessage() );
+                LOG.warn( "User [{}] is ignored: {}", name, e.getMessage() );
             }
         } );
 
