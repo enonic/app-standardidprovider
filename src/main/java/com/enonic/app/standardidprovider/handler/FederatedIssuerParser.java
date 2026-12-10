@@ -43,7 +43,7 @@ final class FederatedIssuerParser
      */
     private static final Set<String> UNIDENTIFYING_CLAIMS = Set.of( "sub", "iss", "aud", "exp", "nbf", "iat", "jti" );
 
-    private static final Set<String> ISSUER_SETTINGS = Set.of( "url", "jwksUri", "audience", "tokenHeader" );
+    private static final Set<String> ISSUER_SETTINGS = Set.of( "iss", "jwksUri", "audience", "tokenHeader" );
 
     private static final Set<String> ACCOUNT_SETTINGS =
         Set.of( "issuer", "subject", "roles", "impersonate.header", "impersonate.idProvider" );
@@ -84,7 +84,7 @@ final class FederatedIssuerParser
 
         return issuers.values()
             .stream()
-            .map( issuer -> new FederatedIssuer( issuer.name(), issuer.url(), issuer.jwksUri(), issuer.audience(), issuer.tokenHeader(),
+            .map( issuer -> new FederatedIssuer( issuer.name(), issuer.iss(), issuer.jwksUri(), issuer.audience(), issuer.tokenHeader(),
                                                  accounts.getOrDefault( issuer.name(), List.of() ) ) )
             .toList();
     }
@@ -112,7 +112,7 @@ final class FederatedIssuerParser
         check( NAME.matcher( name ).matches(), "its name holds other than letters, digits, dashes and underscores" );
         properties.keySet().forEach( key -> check( ISSUER_SETTINGS.contains( key ), "[" + key + "] is not a setting" ) );
 
-        final String url = required( properties, "url" );
+        final String iss = required( properties, "iss" );
         final URI jwksUri = httpsUri( required( properties, "jwksUri" ) );
         final List<String> audience =
             Stream.of( required( properties, "audience" ).split( "," ) ).map( String::trim ).filter( value -> !value.isEmpty() ).toList();
@@ -122,7 +122,7 @@ final class FederatedIssuerParser
         final String tokenHeader = "authorization".equalsIgnoreCase( header ) ? null : header;
         check( tokenHeader == null || HEADER_NAME.matcher( tokenHeader ).matches(), "[" + tokenHeader + "] cannot be the tokenHeader" );
 
-        return new FederatedIssuer( name, url, jwksUri, audience, tokenHeader, List.of() );
+        return new FederatedIssuer( name, iss, jwksUri, audience, tokenHeader, List.of() );
     }
 
     private static FederatedIssuer.Account account( final String name, final Map<String, String> properties )

@@ -85,7 +85,7 @@ public class JwtHandler
         final DecodedJWT decodedJwt = JWT.decode( jwtToken );
         final List<FederatedIssuer> issuers = config.getServiceAccountIssuers()
             .stream()
-            .filter( issuer -> issuer.url().equals( decodedJwt.getIssuer() ) )
+            .filter( issuer -> issuer.iss().equals( decodedJwt.getIssuer() ) )
             .toList();
         if ( !issuers.isEmpty() )
         {
@@ -193,7 +193,7 @@ public class JwtHandler
         }
 
         final Verification verification = JWT.require( Algorithm.RSA256( key.get() ) )
-            .withIssuer( issuer.url() )
+            .withIssuer( issuer.iss() )
             .withAnyOfAudience( issuer.audience().toArray( String[]::new ) )
             .withClaimPresence( "exp" );
         final long leeway =

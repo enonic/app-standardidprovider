@@ -12,13 +12,13 @@ import com.enonic.xp.security.PrincipalKey;
  * such as the one GitHub issues for a workflow run, and logs in as the account its claims match.
  *
  * @param name     the name the configuration gives the issuer
- * @param url      the {@code iss} its tokens carry
+ * @param iss      the {@code iss} claim its tokens carry
  * @param jwksUri  where its signing keys are read
  * @param audience the audiences a token may be for
  * @param tokenHeader the header its tokens arrive in, or null when they arrive as a bearer token in {@code Authorization}
  * @param accounts the service accounts that name the issuer
  */
-public record FederatedIssuer(String name, String url, URI jwksUri, List<String> audience, String tokenHeader,
+public record FederatedIssuer(String name, String iss, URI jwksUri, List<String> audience, String tokenHeader,
                               List<Account> accounts)
 {
     public FederatedIssuer

@@ -19,7 +19,7 @@ class FederatedIssuerParserTest
     private static Map<String, String> github()
     {
         final Map<String, String> configuration = new HashMap<>();
-        configuration.put( "issuer.github.url", "https://token.actions.githubusercontent.com" );
+        configuration.put( "issuer.github.iss", "https://token.actions.githubusercontent.com" );
         configuration.put( "issuer.github.jwksUri", "https://token.actions.githubusercontent.com/.well-known/jwks" );
         configuration.put( "issuer.github.audience", "https://xp.example.com, https://xp.example.com/admin" );
         configuration.put( "serviceAccount.deployer.issuer", "github" );
@@ -54,7 +54,7 @@ class FederatedIssuerParserTest
         assertEquals( 1, issuers.size() );
         final FederatedIssuer issuer = issuers.getFirst();
         assertEquals( "github", issuer.name() );
-        assertEquals( "https://token.actions.githubusercontent.com", issuer.url() );
+        assertEquals( "https://token.actions.githubusercontent.com", issuer.iss() );
         assertEquals( URI.create( "https://token.actions.githubusercontent.com/.well-known/jwks" ), issuer.jwksUri() );
         assertEquals( List.of( "https://xp.example.com", "https://xp.example.com/admin" ), issuer.audience() );
         assertEquals( List.of( new FederatedIssuer.Account( "deployer", null,
@@ -108,7 +108,7 @@ class FederatedIssuerParserTest
         assertNoIssuer( "issuer.github.jwksUri", "http://token.actions.githubusercontent.com/.well-known/jwks" );
         assertNoIssuer( "issuer.github.jwksUri", "not a url" );
         assertNoIssuer( "issuer.github.jwksUri", null );
-        assertNoIssuer( "issuer.github.url", null );
+        assertNoIssuer( "issuer.github.iss", null );
         assertNoIssuer( "issuer.github.audience", null );
         assertNoIssuer( "issuer.github.audience", " , " );
         assertNoIssuer( "issuer.github.flow", "github" );
@@ -180,7 +180,7 @@ class FederatedIssuerParserTest
     void a_mistake_in_one_leaves_the_others()
     {
         final Map<String, String> configuration = github();
-        configuration.put( "issuer.google.url", "https://accounts.google.com" );
+        configuration.put( "issuer.google.iss", "https://accounts.google.com" );
         configuration.put( "issuer.google.jwksUri", "http://www.googleapis.com/oauth2/v3/certs" );
         configuration.put( "issuer.google.audience", "https://xp.example.com" );
         configuration.put( "serviceAccount.importer.issuer", "google" );

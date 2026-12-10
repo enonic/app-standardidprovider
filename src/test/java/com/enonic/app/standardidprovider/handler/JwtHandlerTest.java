@@ -146,7 +146,7 @@ public class JwtHandlerTest
 
     private void trustGithub()
     {
-        configurations.put( "issuer.github.url", ISSUER );
+        configurations.put( "issuer.github.iss", ISSUER );
         configurations.put( "issuer.github.jwksUri", JWKS_URI );
         configurations.put( "issuer.github.audience", AUDIENCE );
         configurations.put( DEPLOYER_ACCOUNT + "issuer", "github" );

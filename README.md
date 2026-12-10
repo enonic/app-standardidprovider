@@ -30,7 +30,7 @@ issuer's token: the configuration lists the issuers and the accounts, and each a
 its first token.
 
 ```properties
-issuer.github.url = https://token.actions.githubusercontent.com
+issuer.github.iss = https://token.actions.githubusercontent.com
 issuer.github.jwksUri = https://token.actions.githubusercontent.com/.well-known/jwks
 issuer.github.audience = https://xp.example.com
 
@@ -49,7 +49,7 @@ serviceAccount.reader.subject = repo:acme/docs:ref:refs/heads/main
 
 | Setting | Value |
 |---|---|
-| `url` | The `iss` claim of the tokens. A token with this issuer is checked as this issuer's alone. |
+| `iss` | The `iss` claim of the tokens, exactly as they carry it. A token with this issuer is checked as this issuer's alone. |
 | `jwksUri` | The `https` address of the issuer's keys. Keys are kept for an hour and read again, at most once a minute, when a token names a key that is not among them. |
 | `audience` | The `aud` claim a token must carry. Several values are separated by commas, and one of them is enough. |
 | `tokenHeader` | Optional, `Authorization` by default, where the token is a bearer token. Another header is for a proxy on the way that keeps `Authorization` to itself: the issuer's tokens are then read from that header alone, as the bare token. |
