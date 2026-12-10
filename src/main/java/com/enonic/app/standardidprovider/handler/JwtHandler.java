@@ -178,8 +178,8 @@ public class JwtHandler
 
     /**
      * Logs in the one account the tokens are for. Two blocks of the configuration may name one issuer, so the account is
-     * looked for under every issuer a token was presented to, and a request that is for an account under two of them is
-     * refused as one that is for two accounts under one.
+     * looked for under every issuer a token was presented to, and a request that is for two accounts is refused, be
+     * they under one of them or two.
      */
     private boolean federatedLogin( final List<Presented> presented )
     {
@@ -188,9 +188,9 @@ public class JwtHandler
         {
             final FederatedIssuer issuer = token.issuer();
             final Object result = accountOrRefusal( issuer, token.jwt() );
-            if ( result instanceof FederatedIssuer.Account account )
+            if ( result instanceof List<?> accounts )
             {
-                found.add( new Found( issuer, account, token.jwt() ) );
+                accounts.forEach( account -> found.add( new Found( issuer, (FederatedIssuer.Account) account, token.jwt() ) ) );
             }
             else if ( NO_ACCOUNT.equals( result ) && issuer.tokenHeader() != null )
             {
@@ -205,8 +205,8 @@ public class JwtHandler
         {
             if ( !found.isEmpty() )
             {
-                LOG.warn( "Login refused: the request is for accounts of more than one issuer, {}",
-                          found.stream().map( one -> one.issuer().name() ).toList() );
+                LOG.warn( "Login refused: the request is for more than one account, {}",
+                          found.stream().map( one -> one.issuer().name() + "/" + one.account().name() ).toList() );
             }
             return false;
         }
@@ -220,7 +220,7 @@ public class JwtHandler
     }
 
     /**
-     * @return the account of the issuer the token is for, or why there is none, in words for the log
+     * @return the accounts of the issuer the token is for, at least one, or why there is none, in words for the log
      */
     private Object accountOrRefusal( final FederatedIssuer issuer, final Jwt decodedJwt )
     {
@@ -258,12 +258,7 @@ public class JwtHandler
 
         final List<FederatedIssuer.Account> accounts =
             issuer.accounts().stream().filter( account -> matches( account, decodedJwt ) ).toList();
-        if ( accounts.size() != 1 )
-        {
-            return accounts.isEmpty() ? NO_ACCOUNT : "the token matches more than one account";
-        }
-
-        return accounts.getFirst();
+        return accounts.isEmpty() ? NO_ACCOUNT : accounts;
     }
 
     /**

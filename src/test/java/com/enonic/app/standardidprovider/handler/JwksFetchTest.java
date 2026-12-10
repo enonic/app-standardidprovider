@@ -23,6 +23,7 @@ import com.sun.net.httpserver.HttpsConfigurator;
 import com.sun.net.httpserver.HttpsServer;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -152,6 +153,21 @@ class JwksFetchTest
         assertThrows( IOException.class, () -> JwksServiceImpl.fetch( new JwksSource( stalls, caCert, token ) ) );
 
         assertTrue( Duration.ofNanos( System.nanoTime() - started ).toSeconds() < 8, "within the time one read may take" );
+    }
+
+    @Test
+    void an_interrupted_read_of_an_answer_that_does_not_end_is_given_up_at_once()
+        throws Exception
+    {
+        final URI stalls = URI.create( uri.toString().replace( "/jwks", "/stalls" ) );
+        final Thread reader = new Thread( () -> assertThrows( IOException.class,
+                                                              () -> JwksServiceImpl.fetch( new JwksSource( stalls, caCert, token ) ) ) );
+        reader.start();
+        Thread.sleep( 1_500 );
+        reader.interrupt();
+        reader.join( 2_000 );
+
+        assertFalse( reader.isAlive(), "the read is over" );
     }
 
     @Test

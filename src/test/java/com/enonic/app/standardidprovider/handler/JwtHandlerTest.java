@@ -213,6 +213,23 @@ public class JwtHandlerTest
     }
 
     @Test
+    public void testATokenForTwoAccountsUnderOneBlockIsRefusedThoughAnotherBlockHasOneForIt()
+        throws Exception
+    {
+        configurations.put( "user.twin.issuer", "github" );
+        configurations.put( "user.twin.claims.repository_id", "89012345" );
+        configurations.put( "issuer.zeta.iss", ISSUER );
+        configurations.put( "issuer.zeta.jwksUri", JWKS_URI );
+        configurations.put( "issuer.zeta.aud", AUDIENCE );
+        configurations.put( "user.single.issuer", "zeta" );
+        configurations.put( "user.single.claims.repository", "acme/site" );
+        trustGithub();
+
+        assertFalse( login( TestHelper.generateIssuerToken( ISSUER, AUDIENCE, "repo:acme/site", production(), 300 ) ) );
+        Mockito.verify( securityService, Mockito.never() ).authenticate( Mockito.any( AuthenticationToken.class ) );
+    }
+
+    @Test
     public void testIssuerTokenLogsInTheAccountItsSubjectMatches()
         throws Exception
     {

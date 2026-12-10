@@ -203,16 +203,17 @@ public class JwksServiceImpl
                 client.shutdownNow();
                 throw new IOException( "gave no full answer in " + TIMEOUT.toSeconds() + " seconds", e );
             }
+            catch ( InterruptedException e )
+            {
+                client.shutdownNow();
+                Thread.currentThread().interrupt();
+                throw new IOException( "interrupted", e );
+            }
             catch ( ExecutionException e )
             {
                 final Throwable cause = e.getCause() instanceof UncheckedIOException ? e.getCause().getCause() : e.getCause();
                 throw cause instanceof IOException io ? io : new IOException( String.valueOf( cause.getMessage() ), cause );
             }
-        }
-        catch ( InterruptedException e )
-        {
-            Thread.currentThread().interrupt();
-            throw new IOException( "interrupted", e );
         }
     }
 
