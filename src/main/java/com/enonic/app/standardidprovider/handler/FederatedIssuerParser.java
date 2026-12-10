@@ -45,7 +45,8 @@ final class FederatedIssuerParser
 
     private static final Set<String> ISSUER_SETTINGS = Set.of( "url", "jwksUri", "audience" );
 
-    private static final Set<String> ACCOUNT_SETTINGS = Set.of( "issuer", "subject", "roles", "impersonate.header", "impersonate.idProvider" );
+    private static final Set<String> ACCOUNT_SETTINGS =
+        Set.of( "issuer", "subject", "roles", "impersonate.header", "impersonate.idProvider" );
 
     private static final Set<PrincipalKey> UNGRANTABLE_ROLES = Set.of( RoleKeys.EVERYONE, RoleKeys.AUTHENTICATED );
 

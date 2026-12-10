@@ -188,7 +188,7 @@ public class JwtHandlerTest
     {
         trustGithub();
 
-        assertTrue( login( TestHelper.generateIssuerToken( ISSUER, AUDIENCE, "repo:acme/site:environment:production", production(), 300 ) ) );
+        assertTrue( login( TestHelper.generateIssuerToken( ISSUER, AUDIENCE, "repo:acme/site", production(), 300 ) ) );
         assertEquals( "deployer", loggedInAs() );
     }
 

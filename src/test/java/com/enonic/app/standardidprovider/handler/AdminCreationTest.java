@@ -69,7 +69,9 @@ public class AdminCreationTest
     private void membersOf( final PrincipalKey container, final PrincipalKey... members )
     {
         Mockito.when( securityService.getRelationships( container ) ).thenReturn( PrincipalRelationships.from(
-            Arrays.stream( members ).map( m -> PrincipalRelationship.from( container ).to( m ) ).toArray( PrincipalRelationship[]::new ) ) );
+            Arrays.stream( members )
+                .map( m -> PrincipalRelationship.from( container ).to( m ) )
+                .toArray( PrincipalRelationship[]::new ) ) );
     }
 
     private void adminRoleMembers( final PrincipalKey... members )

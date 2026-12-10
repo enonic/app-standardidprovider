@@ -112,7 +112,8 @@ public class JwksServiceImpl
             {
                 final BigInteger modulus = new BigInteger( 1, Base64.getUrlDecoder().decode( key.path( "n" ).asText() ) );
                 final BigInteger exponent = new BigInteger( 1, Base64.getUrlDecoder().decode( key.path( "e" ).asText() ) );
-                keys.put( keyId, (RSAPublicKey) KeyFactory.getInstance( "RSA" ).generatePublic( new RSAPublicKeySpec( modulus, exponent ) ) );
+                final RSAPublicKeySpec spec = new RSAPublicKeySpec( modulus, exponent );
+                keys.put( keyId, (RSAPublicKey) KeyFactory.getInstance( "RSA" ).generatePublic( spec ) );
             }
             catch ( GeneralSecurityException | IllegalArgumentException e )
             {

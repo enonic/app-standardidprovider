@@ -6,5 +6,5 @@ import com.auth0.jwt.interfaces.DecodedJWT;
 
 public interface JwtVerifierService
 {
-    DecodedJWT verify( final DecodedJWT decodedJwt, final RSAPublicKey publicKey );
+    DecodedJWT verify( DecodedJWT decodedJwt, RSAPublicKey publicKey );
 }

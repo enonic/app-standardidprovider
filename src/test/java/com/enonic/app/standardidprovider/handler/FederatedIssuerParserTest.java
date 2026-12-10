@@ -35,7 +35,10 @@ class FederatedIssuerParserTest
 
     private static List<String> accounts( final Map<String, String> configuration )
     {
-        return parse( configuration ).stream().flatMap( issuer -> issuer.accounts().stream() ).map( FederatedIssuer.Account::name ).toList();
+        return parse( configuration ).stream()
+            .flatMap( issuer -> issuer.accounts().stream() )
+            .map( FederatedIssuer.Account::name )
+            .toList();
     }
 
     @Test

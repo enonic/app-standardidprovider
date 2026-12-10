@@ -134,7 +134,8 @@ class JwksServiceImplTest
     void only_rsa_signing_keys_with_an_id_count()
         throws Exception
     {
-        final String body = "{\"keys\":[" + jwk( "ec", "EC", "sig" ) + "," + jwk( "enc", "RSA", "enc" ) + "," + jwk( "", "RSA", "sig" ) + "," +
+        final String unusable = jwk( "ec", "EC", "sig" ) + "," + jwk( "enc", "RSA", "enc" ) + "," + jwk( "", "RSA", "sig" );
+        final String body = "{\"keys\":[" + unusable + "," +
             "{\"kty\":\"RSA\",\"kid\":\"broken\",\"n\":\"***\",\"e\":\"AQAB\"}," + jwk( "good", "RSA", "sig" ) + "]}";
 
         assertEquals( java.util.Set.of( "good" ), JwksServiceImpl.parse( body.getBytes( StandardCharsets.UTF_8 ) ).keySet() );
