@@ -45,7 +45,7 @@ final class FederatedIssuerParser
     private static final Set<String> UNIDENTIFYING_CLAIMS = Set.of( "iss", "aud", "exp", "nbf", "iat", "jti" );
 
     private static final Set<String> ISSUER_SETTINGS =
-        Set.of( "iss", "jwksUri", "caCertPath", "bearerTokenPath", "aud", "tokenHeader", "impersonateHeader" );
+        Set.of( "iss", "jwksUri", "caCertPath", "bearerTokenPath", "aud", "tokenHeader", "impersonateHeader", "impersonateUnknown" );
 
     private static final Set<String> ACCOUNT_SETTINGS =
         Set.of( "issuer", "roles" );
@@ -87,7 +87,7 @@ final class FederatedIssuerParser
         return issuers.values()
             .stream()
             .map( issuer -> new FederatedIssuer( issuer.name(), issuer.iss(), issuer.jwks(), issuer.aud(), issuer.tokenHeader(),
-                                                 issuer.impersonateHeader(),
+                                                 issuer.impersonation(),
                                                  accounts.getOrDefault( issuer.name(), List.of() ) ) )
             .toList();
     }
@@ -130,7 +130,13 @@ final class FederatedIssuerParser
         check( impersonateHeader == null || isOwnHeader( impersonateHeader ) && !impersonateHeader.equalsIgnoreCase( tokenHeader ),
                "[" + impersonateHeader + "] cannot be the impersonateHeader" );
 
-        return new FederatedIssuer( name, iss, jwks, aud, tokenHeader, impersonateHeader, List.of() );
+        final String unknown = properties.get( "impersonateUnknown" );
+        check( unknown == null || impersonateHeader != null, "impersonateUnknown is set without an impersonateHeader" );
+        check( unknown == null || Set.of( "self", "refuse" ).contains( unknown ), "impersonateUnknown is neither self nor refuse" );
+        final FederatedIssuer.Impersonation impersonation =
+            impersonateHeader == null ? null : new FederatedIssuer.Impersonation( impersonateHeader, "refuse".equals( unknown ) );
+
+        return new FederatedIssuer( name, iss, jwks, aud, tokenHeader, impersonation, List.of() );
     }
 
     private static FederatedIssuer.Account account( final String name, final Map<String, String> properties )

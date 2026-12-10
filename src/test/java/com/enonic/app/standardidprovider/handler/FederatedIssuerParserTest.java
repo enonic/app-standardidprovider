@@ -107,11 +107,19 @@ class FederatedIssuerParserTest
     void an_issuer_whose_accounts_may_act_for_users()
     {
         final Map<String, String> configuration = github();
-        assertNull( parse( configuration ).getFirst().impersonateHeader() );
+        assertNull( parse( configuration ).getFirst().impersonation() );
 
         configuration.put( "issuer.github.impersonateHeader", "X-On-Behalf-Of" );
+        assertEquals( new FederatedIssuer.Impersonation( "X-On-Behalf-Of", false ), parse( configuration ).getFirst().impersonation() );
 
-        assertEquals( "X-On-Behalf-Of", parse( configuration ).getFirst().impersonateHeader() );
+        configuration.put( "issuer.github.impersonateUnknown", "self" );
+        assertEquals( new FederatedIssuer.Impersonation( "X-On-Behalf-Of", false ), parse( configuration ).getFirst().impersonation() );
+
+        configuration.put( "issuer.github.impersonateUnknown", "refuse" );
+        assertEquals( new FederatedIssuer.Impersonation( "X-On-Behalf-Of", true ), parse( configuration ).getFirst().impersonation() );
+
+        configuration.put( "issuer.github.impersonateUnknown", "true" );
+        assertTrue( parse( configuration ).isEmpty() );
     }
 
     @Test
@@ -133,6 +141,7 @@ class FederatedIssuerParserTest
         {
             assertNoIssuer( "issuer.github.impersonateHeader", header );
         }
+        assertNoIssuer( "issuer.github.impersonateUnknown", "refuse" );
         final Map<String, String> same = with( "issuer.github.tokenHeader", "X-Token" );
         same.put( "issuer.github.impersonateHeader", "x-token" );
         assertTrue( parse( same ).isEmpty(), "one header for the token and the user" );

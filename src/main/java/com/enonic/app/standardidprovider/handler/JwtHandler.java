@@ -228,7 +228,17 @@ public class JwtHandler
             return "[" + userKey + "] cannot log in";
         }
         final AuthenticationInfo own = withRoles( authenticationInfo, added );
-        final AuthenticationInfo forUser = issuer.impersonateHeader() == null ? null : impersonate( own, issuer.impersonateHeader() );
+        final FederatedIssuer.Impersonation impersonation = issuer.impersonation();
+        final String named = impersonation == null ? "" : header( impersonation.header() );
+        final AuthenticationInfo forUser = named.isEmpty() ? null : impersonate( own, named );
+        if ( forUser == null && !named.isEmpty() )
+        {
+            if ( impersonation.refuseUnknown() )
+            {
+                return "[" + userKey + "] names [" + named + "], who is no user that can be logged in";
+            }
+            LOG.info( "[{}] names [{}], who is no user that can be logged in, and acts for itself", userKey, named );
+        }
         ContextAccessor.current().getLocalScope().setAttribute( forUser == null ? own : forUser );
         LOG.debug( "Login by issuer [{}] as [{}]", issuer.name(), userKey );
         return null;
@@ -329,20 +339,14 @@ public class JwtHandler
      * The login of the user a request names, with the authority of the service account and the account as the actor,
      * so the audit log says who the call was for and who made it.
      *
-     * @return null when the request names no one, or no one that can be logged in: the account then acts for itself
+     * @return null when the name is no key of a user that can be logged in
      */
-    private AuthenticationInfo impersonate( final AuthenticationInfo account, final String impersonateHeader )
+    private AuthenticationInfo impersonate( final AuthenticationInfo account, final String named )
     {
-        final String named = header( impersonateHeader );
-        if ( named.isEmpty() )
-        {
-            return null;
-        }
         final PrincipalKey accountKey = account.getUser().getKey();
         final User user = namedUser( named );
         if ( user == null || user.isDisabled() )
         {
-            LOG.info( "[{}] names [{}], who is no user that can be logged in, and acts for itself", accountKey, named );
             return null;
         }
         LOG.debug( "[{}] acts for [{}]", accountKey, user.getKey() );

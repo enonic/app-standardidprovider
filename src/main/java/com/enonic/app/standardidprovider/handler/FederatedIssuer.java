@@ -14,11 +14,11 @@ import com.enonic.xp.security.PrincipalKey;
  * @param jwks     where its signing keys are read
  * @param aud      the audiences a token may be for
  * @param tokenHeader the header its tokens arrive in, or null when they arrive as a bearer token in {@code Authorization}
- * @param impersonateHeader the header in which a request of one of its accounts names the user it acts for, by the
- *                          user's key, or null when its accounts act for themselves only
+ * @param impersonation how a request of one of its accounts names a user to act for, or null when its accounts act
+ *                 for themselves only
  * @param accounts the service accounts that name the issuer
  */
-public record FederatedIssuer(String name, String iss, JwksSource jwks, List<String> aud, String tokenHeader, String impersonateHeader,
+public record FederatedIssuer(String name, String iss, JwksSource jwks, List<String> aud, String tokenHeader, Impersonation impersonation,
                               List<Account> accounts)
 {
     public FederatedIssuer
@@ -42,5 +42,17 @@ public record FederatedIssuer(String name, String iss, JwksSource jwks, List<Str
             claims = Map.copyOf( claims );
             roles = List.copyOf( roles );
         }
+    }
+
+    /**
+     * The leave of an issuer's accounts to act for a user: a request names the user by key in a header, and is logged
+     * in as that user with the account's authority and the account as the actor.
+     *
+     * @param header        the header that names the user
+     * @param refuseUnknown whether a request that names no user who can be logged in is refused; otherwise the account
+     *                      acts for itself
+     */
+    public record Impersonation(String header, boolean refuseUnknown)
+    {
     }
 }

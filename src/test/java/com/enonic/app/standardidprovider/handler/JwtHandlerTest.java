@@ -446,6 +446,30 @@ public class JwtHandlerTest
     }
 
     @Test
+    public void testARequestThatNamesNoOneWhoCanBeLoggedInIsRefusedWhenTheIssuerSaysSo()
+        throws Exception
+    {
+        configurations.put( "issuer.github.impersonateUnknown", "refuse" );
+        mayActForUsers();
+        Mockito.<Optional<? extends Principal>>when( securityService.getPrincipal( PrincipalKey.from( "user:enonic-cloud:bob" ) ) )
+            .thenReturn( Optional.empty() );
+        final String token = TestHelper.generateIssuerToken( ISSUER, AUDIENCE, "repo:acme/site", production(), 300 );
+
+        for ( final String name : new String[]{"user:enonic-cloud:bob", "alice", "user:system:su", "role:system.admin"} )
+        {
+            this.portalRequest.getHeaders().put( "X-On-Behalf-Of", name );
+            assertFalse( login( token ), name );
+            assertNull( ContextAccessor.current().getLocalScope().getAttribute( AuthenticationInfo.class ), name );
+        }
+
+        this.portalRequest.getHeaders().put( "X-On-Behalf-Of", "user:enonic-cloud:alice" );
+        assertTrue( login( token ) );
+
+        this.portalRequest.getHeaders().remove( "X-On-Behalf-Of" );
+        assertTrue( login( token ), "a request that names no one is the account's own" );
+    }
+
+    @Test
     public void testAnAccountCannotActForTheSuperUser()
         throws Exception
     {
