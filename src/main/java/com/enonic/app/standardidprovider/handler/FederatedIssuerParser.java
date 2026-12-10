@@ -13,20 +13,28 @@ import java.util.stream.Stream;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
+import com.enonic.xp.security.IdProviderKey;
 import com.enonic.xp.security.PrincipalKey;
 import com.enonic.xp.security.RoleKeys;
 
 /**
- * Reads the issuers of service account tokens from the configuration. An entry that could let in more than it says is left
- * out as a whole, with a warning, so a mistake in one never widens another.
+ * Reads the issuers of service account tokens, and the service accounts that name them, from the configuration. An
+ * issuer or an account that could let in more than it says is left out as a whole, with a warning, so a mistake in one
+ * never widens another. An account whose issuer is left out is left out with it.
  */
 final class FederatedIssuerParser
 {
     private static final Logger LOG = LoggerFactory.getLogger( FederatedIssuerParser.class );
 
+    private static final String ISSUER = "issuer.";
+
+    private static final String SERVICE_ACCOUNT = "serviceAccount.";
+
     private static final Pattern NAME = Pattern.compile( "[A-Za-z0-9_-]+" );
 
     private static final Pattern ACCOUNT_NAME = Pattern.compile( "[a-z0-9][a-z0-9_-]*" );
+
+    private static final Pattern HEADER_NAME = Pattern.compile( "[A-Za-z0-9-]+" );
 
     private static final Set<String> RESERVED_ACCOUNTS = Set.of( "su", "anonymous" );
 
@@ -35,7 +43,9 @@ final class FederatedIssuerParser
      */
     private static final Set<String> UNIDENTIFYING_CLAIMS = Set.of( "sub", "iss", "aud", "exp", "nbf", "iat", "jti" );
 
-    private static final Set<String> SETTINGS = Set.of( "issuer", "jwksUri", "audience" );
+    private static final Set<String> ISSUER_SETTINGS = Set.of( "url", "jwksUri", "audience" );
+
+    private static final Set<String> ACCOUNT_SETTINGS = Set.of( "issuer", "subject", "roles", "impersonate.header", "impersonate.idProvider" );
 
     private static final Set<PrincipalKey> UNGRANTABLE_ROLES = Set.of( RoleKeys.EVERYONE, RoleKeys.AUTHENTICATED );
 
@@ -43,9 +53,44 @@ final class FederatedIssuerParser
     {
     }
 
-    static List<FederatedIssuer> parse( final Map<String, String> configuration, final String prefix )
+    static List<FederatedIssuer> parse( final Map<String, String> configuration )
     {
-        final Map<String, Map<String, String>> entries = new TreeMap<>();
+        final Map<String, FederatedIssuer> issuers = new TreeMap<>();
+        blocks( configuration, ISSUER ).forEach( ( name, properties ) -> {
+            try
+            {
+                issuers.put( name, issuer( name, properties ) );
+            }
+            catch ( IllegalArgumentException e )
+            {
+                LOG.warn( "Issuer [{}] is ignored: {}", name, e.getMessage() );
+            }
+        } );
+
+        final Map<String, List<FederatedIssuer.Account>> accounts = new TreeMap<>();
+        blocks( configuration, SERVICE_ACCOUNT ).forEach( ( name, properties ) -> {
+            try
+            {
+                final String issuer = required( properties, "issuer" );
+                check( issuers.containsKey( issuer ), "there is no issuer [" + issuer + "]" );
+                accounts.computeIfAbsent( issuer, key -> new ArrayList<>() ).add( account( name, properties ) );
+            }
+            catch ( IllegalArgumentException e )
+            {
+                LOG.warn( "Service account [{}] is ignored: {}", name, e.getMessage() );
+            }
+        } );
+
+        return issuers.values()
+            .stream()
+            .map( issuer -> new FederatedIssuer( issuer.name(), issuer.url(), issuer.jwksUri(), issuer.audience(),
+                                                 accounts.getOrDefault( issuer.name(), List.of() ) ) )
+            .toList();
+    }
+
+    private static Map<String, Map<String, String>> blocks( final Map<String, String> configuration, final String prefix )
+    {
+        final Map<String, Map<String, String>> blocks = new TreeMap<>();
         configuration.forEach( ( key, value ) -> {
             if ( key.startsWith( prefix ) )
             {
@@ -53,97 +98,92 @@ final class FederatedIssuerParser
                 final int dot = rest.indexOf( '.' );
                 if ( dot > 0 && value != null )
                 {
-                    entries.computeIfAbsent( rest.substring( 0, dot ), name -> new TreeMap<>() )
+                    blocks.computeIfAbsent( rest.substring( 0, dot ), name -> new TreeMap<>() )
                         .put( rest.substring( dot + 1 ), value.trim() );
                 }
             }
         } );
-
-        final List<FederatedIssuer> issuers = new ArrayList<>();
-        entries.forEach( ( name, properties ) -> {
-            try
-            {
-                issuers.add( issuer( name, properties ) );
-            }
-            catch ( IllegalArgumentException e )
-            {
-                LOG.warn( "Issuer [{}{}] is ignored: {}", prefix, name, e.getMessage() );
-            }
-        } );
-        return List.copyOf( issuers );
+        return blocks;
     }
 
     private static FederatedIssuer issuer( final String name, final Map<String, String> properties )
     {
         check( NAME.matcher( name ).matches(), "its name holds other than letters, digits, dashes and underscores" );
+        properties.keySet().forEach( key -> check( ISSUER_SETTINGS.contains( key ), "[" + key + "] is not a setting" ) );
 
-        final String issuer = required( properties, "issuer" );
+        final String url = required( properties, "url" );
         final URI jwksUri = httpsUri( required( properties, "jwksUri" ) );
         final List<String> audience =
             Stream.of( required( properties, "audience" ).split( "," ) ).map( String::trim ).filter( value -> !value.isEmpty() ).toList();
         check( !audience.isEmpty(), "audience is empty" );
 
-        final Map<String, String> subjects = new TreeMap<>();
-        final Map<String, Map<String, String>> claims = new TreeMap<>();
-        final Map<String, List<PrincipalKey>> roles = new TreeMap<>();
+        return new FederatedIssuer( name, url, jwksUri, audience, List.of() );
+    }
+
+    private static FederatedIssuer.Account account( final String name, final Map<String, String> properties )
+    {
+        check( ACCOUNT_NAME.matcher( name ).matches() && !RESERVED_ACCOUNTS.contains( name ), "its name cannot be an account" );
+
+        final Map<String, String> claims = new TreeMap<>();
         properties.forEach( ( key, value ) -> {
-            if ( !key.startsWith( "account." ) )
-            {
-                check( SETTINGS.contains( key ), "[" + key + "] is not a setting" );
-                return;
-            }
-            final String[] parts = key.substring( "account.".length() ).split( "\\.", 3 );
             check( !value.isEmpty(), "[" + key + "] is empty" );
-            if ( parts.length == 2 && "subject".equals( parts[1] ) )
+            if ( key.startsWith( "claims." ) )
             {
-                subjects.put( parts[0], value );
-            }
-            else if ( parts.length == 2 && "roles".equals( parts[1] ) )
-            {
-                roles.put( parts[0], Stream.of( value.split( "," ) ).map( String::trim ).map( FederatedIssuerParser::role ).toList() );
-            }
-            else if ( parts.length == 3 && "claims".equals( parts[1] ) )
-            {
-                check( !UNIDENTIFYING_CLAIMS.contains( parts[2] ),
-                       "claim [" + parts[2] + "] of account [" + parts[0] + "] does not tell one workload from another" );
-                claims.computeIfAbsent( parts[0], account -> new TreeMap<>() ).put( parts[2], value );
+                final String claim = key.substring( "claims.".length() );
+                check( !claim.isEmpty() && !UNIDENTIFYING_CLAIMS.contains( claim ),
+                       "claim [" + claim + "] does not tell one workload from another" );
+                claims.put( claim, value );
             }
             else
             {
-                throw new IllegalArgumentException( "[" + key + "] is not a setting" );
+                check( ACCOUNT_SETTINGS.contains( key ), "[" + key + "] is not a setting" );
             }
         } );
+        final String subject = properties.get( "subject" );
+        check( subject != null || !claims.isEmpty(), "it says nothing a token must carry" );
 
-        final List<FederatedIssuer.Account> accounts = Stream.concat( subjects.keySet().stream(), claims.keySet().stream() )
-            .distinct()
-            .sorted()
-            .map( account -> {
-                check( ACCOUNT_NAME.matcher( account ).matches() && !RESERVED_ACCOUNTS.contains( account ),
-                       "[" + account + "] cannot be an account" );
-                return new FederatedIssuer.Account( account, subjects.get( account ), claims.getOrDefault( account, Map.of() ),
-                                                    roles.getOrDefault( account, List.of() ) );
-            } )
-            .toList();
-        check( !accounts.isEmpty(), "it names no account" );
-        roles.keySet()
-            .forEach( account -> check( subjects.containsKey( account ) || claims.containsKey( account ),
-                                        "account [" + account + "] has roles and nothing a token must carry" ) );
+        final List<PrincipalKey> roles = properties.containsKey( "roles" ) ? Stream.of( properties.get( "roles" ).split( "," ) )
+            .map( String::trim )
+            .map( FederatedIssuerParser::role )
+            .toList() : List.of();
 
-        return new FederatedIssuer( name, issuer, jwksUri, audience, accounts );
+        return new FederatedIssuer.Account( name, subject, claims, roles, impersonation( properties ) );
+    }
+
+    private static FederatedIssuer.Impersonation impersonation( final Map<String, String> properties )
+    {
+        final String header = properties.get( "impersonate.header" );
+        final String idProvider = properties.get( "impersonate.idProvider" );
+        if ( header == null && idProvider == null )
+        {
+            return null;
+        }
+        check( header != null && idProvider != null, "impersonate needs both a header and an idProvider" );
+        check( HEADER_NAME.matcher( header ).matches() && !"authorization".equalsIgnoreCase( header ),
+               "[" + header + "] cannot be the impersonate header" );
+        try
+        {
+            return new FederatedIssuer.Impersonation( header, IdProviderKey.from( idProvider ) );
+        }
+        catch ( IllegalArgumentException e )
+        {
+            throw new IllegalArgumentException( "[" + idProvider + "] cannot be an id provider" );
+        }
     }
 
     private static PrincipalKey role( final String value )
     {
+        PrincipalKey key = null;
         try
         {
-            final PrincipalKey key = PrincipalKey.from( value );
-            check( key.isRole() && !UNGRANTABLE_ROLES.contains( key ), "[" + value + "] is not a role an account can be given" );
-            return key;
+            key = PrincipalKey.from( value );
         }
         catch ( IllegalArgumentException e )
         {
-            throw new IllegalArgumentException( "[" + value + "] is not a role an account can be given" );
+            LOG.debug( "Not a principal key [{}]", value );
         }
+        check( key != null && key.isRole() && !UNGRANTABLE_ROLES.contains( key ), "[" + value + "] is not a role an account can be given" );
+        return key;
     }
 
     private static String required( final Map<String, String> properties, final String key )

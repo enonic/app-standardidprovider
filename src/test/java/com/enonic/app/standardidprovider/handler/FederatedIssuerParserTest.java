@@ -7,131 +7,200 @@ import java.util.Map;
 
 import org.junit.jupiter.api.Test;
 
+import com.enonic.xp.security.IdProviderKey;
 import com.enonic.xp.security.PrincipalKey;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class FederatedIssuerParserTest
 {
-    private static final String PREFIX = "serviceAccount.";
-
     private static Map<String, String> github()
     {
         final Map<String, String> configuration = new HashMap<>();
-        configuration.put( PREFIX + "github.issuer", "https://token.actions.githubusercontent.com" );
-        configuration.put( PREFIX + "github.jwksUri", "https://token.actions.githubusercontent.com/.well-known/jwks" );
-        configuration.put( PREFIX + "github.audience", "https://xp.example.com, https://xp.example.com/admin" );
-        configuration.put( PREFIX + "github.account.deployer.claims.repository_id", "89012345" );
-        configuration.put( PREFIX + "github.account.deployer.claims.environment", "production" );
+        configuration.put( "issuer.github.url", "https://token.actions.githubusercontent.com" );
+        configuration.put( "issuer.github.jwksUri", "https://token.actions.githubusercontent.com/.well-known/jwks" );
+        configuration.put( "issuer.github.audience", "https://xp.example.com, https://xp.example.com/admin" );
+        configuration.put( "serviceAccount.deployer.issuer", "github" );
+        configuration.put( "serviceAccount.deployer.claims.repository_id", "89012345" );
+        configuration.put( "serviceAccount.deployer.claims.environment", "production" );
         return configuration;
     }
 
     private static List<FederatedIssuer> parse( final Map<String, String> configuration )
     {
-        return FederatedIssuerParser.parse( configuration, PREFIX );
+        return FederatedIssuerParser.parse( configuration );
+    }
+
+    private static List<String> accounts( final Map<String, String> configuration )
+    {
+        return parse( configuration ).stream().flatMap( issuer -> issuer.accounts().stream() ).map( FederatedIssuer.Account::name ).toList();
     }
 
     @Test
-    void an_issuer_with_its_accounts()
+    void an_issuer_with_the_accounts_that_name_it()
     {
         final Map<String, String> configuration = github();
-        configuration.put( PREFIX + "github.account.reader.subject", "repo:acme/site:ref:refs/heads/main" );
+        configuration.put( "serviceAccount.reader.issuer", "github" );
+        configuration.put( "serviceAccount.reader.subject", "repo:acme/site:ref:refs/heads/main" );
         configuration.put( "idprovider.system.autologin.jwt.enabled", "true" );
-        configuration.put( "idprovider.system.serviceAccount.github.issuer", "https://elsewhere.example.com" );
 
         final List<FederatedIssuer> issuers = parse( configuration );
 
         assertEquals( 1, issuers.size() );
         final FederatedIssuer issuer = issuers.getFirst();
         assertEquals( "github", issuer.name() );
-        assertEquals( "https://token.actions.githubusercontent.com", issuer.issuer() );
+        assertEquals( "https://token.actions.githubusercontent.com", issuer.url() );
         assertEquals( URI.create( "https://token.actions.githubusercontent.com/.well-known/jwks" ), issuer.jwksUri() );
         assertEquals( List.of( "https://xp.example.com", "https://xp.example.com/admin" ), issuer.audience() );
         assertEquals( List.of( new FederatedIssuer.Account( "deployer", null,
                                                             Map.of( "repository_id", "89012345", "environment", "production" ),
-                                                            List.of() ),
-                               new FederatedIssuer.Account( "reader", "repo:acme/site:ref:refs/heads/main", Map.of(), List.of() ) ),
+                                                            List.of(), null ),
+                               new FederatedIssuer.Account( "reader", "repo:acme/site:ref:refs/heads/main", Map.of(), List.of(), null ) ),
                       issuer.accounts() );
     }
 
     @Test
-    void no_issuer_without_configuration()
+    void nothing_without_configuration()
     {
         assertTrue( parse( Map.of( "idprovider.system.autologin.jwt.enabled", "true" ) ).isEmpty() );
-    }
-
-    @Test
-    void an_issuer_that_could_let_in_more_than_it_says_is_left_out()
-    {
-        assertIgnored( "jwksUri", "http://token.actions.githubusercontent.com/.well-known/jwks" );
-        assertIgnored( "jwksUri", "not a url" );
-        assertIgnored( "jwksUri", null );
-        assertIgnored( "issuer", null );
-        assertIgnored( "audience", null );
-        assertIgnored( "audience", " , " );
-        assertIgnored( "flow", "github" );
-        assertIgnored( "account.deployer.claims.iss", "https://token.actions.githubusercontent.com" );
-        assertIgnored( "account.deployer.claims.aud", "https://xp.example.com" );
-        assertIgnored( "account.deployer.claims.sub", "repo:acme/site" );
-        assertIgnored( "account.su.subject", "repo:acme/site" );
-        assertIgnored( "account.anonymous.subject", "repo:acme/site" );
-        assertIgnored( "account.Deployer.subject", "repo:acme/site" );
-        assertIgnored( "account.reader.subject", "" );
-        assertIgnored( "account.reader.role", "system.admin" );
-        assertIgnored( "createAccount", "true" );
-        assertIgnored( "roles.claim", "repository" );
-        assertIgnored( "account.reader.roles", "role:system.admin" );
-        assertIgnored( "account.deployer.roles", "" );
-        assertIgnored( "account.deployer.roles", "system.admin" );
-        assertIgnored( "account.deployer.roles", "role:system.admin, group:system:admins" );
-        assertIgnored( "account.deployer.roles", "user:system:su" );
-        assertIgnored( "account.deployer.roles", "role:system.everyone" );
-        assertIgnored( "account.deployer.roles", "role:system.authenticated" );
     }
 
     @Test
     void an_account_with_the_roles_it_is_given()
     {
         final Map<String, String> configuration = github();
-        configuration.put( PREFIX + "github.account.deployer.roles", "role:system.admin, role:cms.cm.app" );
+        configuration.put( "serviceAccount.deployer.roles", "role:system.admin, role:cms.cm.app" );
 
         assertEquals( List.of( PrincipalKey.from( "role:system.admin" ), PrincipalKey.from( "role:cms.cm.app" ) ),
                       parse( configuration ).getFirst().accounts().getFirst().roles() );
     }
 
     @Test
-    void an_issuer_without_an_account_is_left_out()
+    void an_account_that_may_act_for_users()
     {
         final Map<String, String> configuration = github();
-        configuration.keySet().removeIf( key -> key.contains( ".account." ) );
+        assertNull( parse( configuration ).getFirst().accounts().getFirst().impersonation() );
 
-        assertTrue( parse( configuration ).isEmpty() );
+        configuration.put( "serviceAccount.deployer.impersonate.header", "X-On-Behalf-Of" );
+        configuration.put( "serviceAccount.deployer.impersonate.idProvider", "enonic-cloud" );
+
+        assertEquals( new FederatedIssuer.Impersonation( "X-On-Behalf-Of", IdProviderKey.from( "enonic-cloud" ) ),
+                      parse( configuration ).getFirst().accounts().getFirst().impersonation() );
     }
 
     @Test
-    void a_mistake_in_one_issuer_leaves_the_others()
+    void an_issuer_that_could_let_in_more_than_it_says_is_left_out_with_its_accounts()
     {
-        final Map<String, String> configuration = github();
-        configuration.put( PREFIX + "google.issuer", "https://accounts.google.com" );
-        configuration.put( PREFIX + "google.jwksUri", "http://www.googleapis.com/oauth2/v3/certs" );
-        configuration.put( PREFIX + "google.audience", "https://xp.example.com" );
-        configuration.put( PREFIX + "google.account.deployer.subject", "112233445566778899" );
-
-        assertEquals( List.of( "github" ), parse( configuration ).stream().map( FederatedIssuer::name ).toList() );
+        assertNoIssuer( "issuer.github.jwksUri", "http://token.actions.githubusercontent.com/.well-known/jwks" );
+        assertNoIssuer( "issuer.github.jwksUri", "not a url" );
+        assertNoIssuer( "issuer.github.jwksUri", null );
+        assertNoIssuer( "issuer.github.url", null );
+        assertNoIssuer( "issuer.github.audience", null );
+        assertNoIssuer( "issuer.github.audience", " , " );
+        assertNoIssuer( "issuer.github.flow", "github" );
+        assertNoIssuer( "issuer.github.createAccount", "true" );
+        assertNoIssuer( "issuer.github.account.reader.subject", "repo:acme/site" );
     }
 
-    private static void assertIgnored( final String setting, final String value )
+    @Test
+    void an_account_that_could_let_in_more_than_it_says_is_left_out()
+    {
+        assertNoAccount( "serviceAccount.deployer.issuer", null );
+        assertNoAccount( "serviceAccount.deployer.issuer", "gitlab" );
+        assertNoAccount( "serviceAccount.deployer.claims.iss", "https://token.actions.githubusercontent.com" );
+        assertNoAccount( "serviceAccount.deployer.claims.aud", "https://xp.example.com" );
+        assertNoAccount( "serviceAccount.deployer.claims.sub", "repo:acme/site" );
+        assertNoAccount( "serviceAccount.deployer.subject", "" );
+        assertNoAccount( "serviceAccount.deployer.role", "role:system.admin" );
+        assertNoAccount( "serviceAccount.deployer.roles", "" );
+        assertNoAccount( "serviceAccount.deployer.roles", "system.admin" );
+        assertNoAccount( "serviceAccount.deployer.roles", "role:system.admin, group:system:admins" );
+        assertNoAccount( "serviceAccount.deployer.roles", "user:system:su" );
+        assertNoAccount( "serviceAccount.deployer.roles", "role:system.everyone" );
+        assertNoAccount( "serviceAccount.deployer.roles", "role:system.authenticated" );
+        assertNoAccount( "serviceAccount.deployer.impersonate.header", "X-On-Behalf-Of" );
+        assertNoAccount( "serviceAccount.deployer.impersonate.idProvider", "enonic-cloud" );
+    }
+
+    @Test
+    void impersonation_needs_a_header_of_its_own_and_an_id_provider()
+    {
+        final Map<String, String> configuration = github();
+        configuration.put( "serviceAccount.deployer.impersonate.idProvider", "enonic-cloud" );
+        for ( final String header : new String[]{"Authorization", "authorization", "X On Behalf Of", "X-On:Behalf"} )
+        {
+            configuration.put( "serviceAccount.deployer.impersonate.header", header );
+            assertTrue( accounts( configuration ).isEmpty(), header );
+        }
+        configuration.put( "serviceAccount.deployer.impersonate.header", "X-On-Behalf-Of" );
+        configuration.put( "serviceAccount.deployer.impersonate.idProvider", "enonic cloud" );
+        assertTrue( accounts( configuration ).isEmpty() );
+    }
+
+    @Test
+    void an_account_needs_something_a_token_must_carry()
+    {
+        final Map<String, String> configuration = github();
+        configuration.keySet().removeIf( key -> key.contains( ".claims." ) );
+        configuration.put( "serviceAccount.deployer.roles", "role:system.admin" );
+
+        assertTrue( accounts( configuration ).isEmpty() );
+    }
+
+    @Test
+    void a_name_that_cannot_be_an_account_is_left_out()
+    {
+        for ( final String name : new String[]{"su", "anonymous", "Deployer", "-deployer"} )
+        {
+            final Map<String, String> configuration = github();
+            configuration.put( "serviceAccount." + name + ".issuer", "github" );
+            configuration.put( "serviceAccount." + name + ".subject", "repo:acme/site" );
+
+            assertEquals( List.of( "deployer" ), accounts( configuration ), name );
+        }
+    }
+
+    @Test
+    void a_mistake_in_one_leaves_the_others()
+    {
+        final Map<String, String> configuration = github();
+        configuration.put( "issuer.google.url", "https://accounts.google.com" );
+        configuration.put( "issuer.google.jwksUri", "http://www.googleapis.com/oauth2/v3/certs" );
+        configuration.put( "issuer.google.audience", "https://xp.example.com" );
+        configuration.put( "serviceAccount.importer.issuer", "google" );
+        configuration.put( "serviceAccount.importer.subject", "112233445566778899" );
+        configuration.put( "serviceAccount.reader.issuer", "github" );
+        configuration.put( "serviceAccount.reader.claims.iss", "https://token.actions.githubusercontent.com" );
+
+        assertEquals( List.of( "github" ), parse( configuration ).stream().map( FederatedIssuer::name ).toList() );
+        assertEquals( List.of( "deployer" ), accounts( configuration ) );
+    }
+
+    private static Map<String, String> with( final String key, final String value )
     {
         final Map<String, String> configuration = github();
         if ( value == null )
         {
-            configuration.remove( PREFIX + "github." + setting );
+            configuration.remove( key );
         }
         else
         {
-            configuration.put( PREFIX + "github." + setting, value );
+            configuration.put( key, value );
         }
-        assertTrue( parse( configuration ).isEmpty(), setting + " = " + value );
+        return configuration;
+    }
+
+    private static void assertNoIssuer( final String key, final String value )
+    {
+        assertTrue( parse( with( key, value ) ).isEmpty(), key + " = " + value );
+    }
+
+    private static void assertNoAccount( final String key, final String value )
+    {
+        final List<FederatedIssuer> issuers = parse( with( key, value ) );
+        assertEquals( 1, issuers.size(), key + " = " + value );
+        assertTrue( issuers.getFirst().accounts().isEmpty(), key + " = " + value );
     }
 }

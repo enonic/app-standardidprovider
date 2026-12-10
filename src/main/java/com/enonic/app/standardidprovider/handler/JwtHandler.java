@@ -3,6 +3,7 @@ package com.enonic.app.standardidprovider.handler;
 import java.security.interfaces.RSAPublicKey;
 import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
@@ -22,6 +23,7 @@ import com.enonic.xp.context.Context;
 import com.enonic.xp.context.ContextAccessor;
 import com.enonic.xp.context.ContextBuilder;
 import com.enonic.xp.data.PropertySet;
+import com.enonic.xp.portal.PortalRequest;
 import com.enonic.xp.script.bean.BeanContext;
 import com.enonic.xp.script.bean.ScriptBean;
 import com.enonic.xp.security.CreateUserParams;
@@ -52,6 +54,8 @@ public class JwtHandler
 
     private Supplier<JwksService> jwksServiceSupplier;
 
+    private Supplier<PortalRequest> requestSupplier;
+
     @Override
     public void initialize( final BeanContext beanContext )
     {
@@ -59,6 +63,7 @@ public class JwtHandler
         this.jwtVerifierServiceSupplier = beanContext.getService( JwtVerifierService.class );
         this.standardProviderConfigServiceSupplier = beanContext.getService( StandardProviderConfigService.class );
         this.jwksServiceSupplier = beanContext.getService( JwksService.class );
+        this.requestSupplier = beanContext.getBinding( PortalRequest.class );
     }
 
     /**
@@ -79,7 +84,7 @@ public class JwtHandler
         final DecodedJWT decodedJwt = JWT.decode( jwtToken );
         final List<FederatedIssuer> issuers = config.getServiceAccountIssuers()
             .stream()
-            .filter( issuer -> issuer.issuer().equals( decodedJwt.getIssuer() ) )
+            .filter( issuer -> issuer.url().equals( decodedJwt.getIssuer() ) )
             .toList();
         if ( !issuers.isEmpty() )
         {
@@ -136,7 +141,7 @@ public class JwtHandler
         }
 
         final Verification verification = JWT.require( Algorithm.RSA256( key.get() ) )
-            .withIssuer( issuer.issuer() )
+            .withIssuer( issuer.url() )
             .withAnyOfAudience( issuer.audience().toArray( String[]::new ) )
             .withClaimPresence( "exp" );
         final long leeway =
@@ -170,7 +175,9 @@ public class JwtHandler
         {
             return "[" + userKey + "] cannot log in";
         }
-        ContextAccessor.current().getLocalScope().setAttribute( withRoles( authenticationInfo, added ) );
+        final AuthenticationInfo own = withRoles( authenticationInfo, added );
+        final AuthenticationInfo forUser = account.impersonation() == null ? null : impersonate( own, account.impersonation() );
+        ContextAccessor.current().getLocalScope().setAttribute( forUser == null ? own : forUser );
         LOG.debug( "Login by issuer [{}] as [{}]", issuer.name(), userKey );
         return null;
     }
@@ -268,6 +275,58 @@ public class JwtHandler
         final Set<PrincipalKey> principals = new LinkedHashSet<>( info.getPrincipals().getSet() );
         principals.addAll( added );
         return AuthenticationInfo.create().user( info.getUser() ).principals( principals ).build();
+    }
+
+    /**
+     * The login of the user a request names, with the authority of the service account and the account as the actor,
+     * so the audit log says who the call was for and who made it.
+     *
+     * @return null when the request names no one, or no one that can be logged in: the account then acts for itself
+     */
+    private AuthenticationInfo impersonate( final AuthenticationInfo account, final FederatedIssuer.Impersonation impersonation )
+    {
+        final String name = requestSupplier.get()
+            .getHeaders()
+            .entrySet()
+            .stream()
+            .filter( header -> impersonation.header().equalsIgnoreCase( header.getKey() ) )
+            .map( Map.Entry::getValue )
+            .filter( Objects::nonNull )
+            .map( String::trim )
+            .findFirst()
+            .orElse( "" );
+        if ( name.isEmpty() )
+        {
+            return null;
+        }
+        final PrincipalKey accountKey = account.getUser().getKey();
+        final User user = namedUser( impersonation.idProvider(), name );
+        if ( user == null || user.isDisabled() )
+        {
+            LOG.info( "[{}] names [{}], who cannot be logged in by [{}], and acts for itself", accountKey, name,
+                      impersonation.idProvider() );
+            return null;
+        }
+        LOG.debug( "[{}] acts for [{}]", accountKey, user.getKey() );
+        return AuthenticationInfo.create()
+            .user( user )
+            .principals( account.getPrincipals().stream().filter( key -> key.isRole() || key.isGroup() ).toList() )
+            .actor( accountKey )
+            .build();
+    }
+
+    private User namedUser( final IdProviderKey idProvider, final String name )
+    {
+        final PrincipalKey key;
+        try
+        {
+            key = PrincipalKey.ofUser( idProvider, name );
+        }
+        catch ( IllegalArgumentException e )
+        {
+            return null;
+        }
+        return key.equals( PrincipalKey.ofSuperUser() ) || key.equals( PrincipalKey.ofAnonymous() ) ? null : findUser( key.toString() );
     }
 
     private User findUser( String userKey )

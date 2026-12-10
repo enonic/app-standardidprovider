@@ -39,6 +39,7 @@ import com.enonic.xp.testing.ScriptTestSupport;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.Mockito.never;
@@ -53,7 +54,7 @@ public class JwtHandlerTest
 
     private static final String AUDIENCE = "https://xp.example.com";
 
-    private static final String GITHUB = "serviceAccount.github.";
+    private static final String DEPLOYER_ACCOUNT = "serviceAccount.deployer.";
 
     private final Map<String, String> configurations = new HashMap<>();
 
@@ -145,12 +146,14 @@ public class JwtHandlerTest
 
     private void trustGithub()
     {
-        configurations.put( GITHUB + "issuer", ISSUER );
-        configurations.put( GITHUB + "jwksUri", JWKS_URI );
-        configurations.put( GITHUB + "audience", AUDIENCE );
-        configurations.put( GITHUB + "account.deployer.claims.repository_id", "89012345" );
-        configurations.put( GITHUB + "account.deployer.claims.environment", "production" );
-        configurations.put( GITHUB + "account.reader.subject", "repo:acme/docs:ref:refs/heads/main" );
+        configurations.put( "issuer.github.url", ISSUER );
+        configurations.put( "issuer.github.jwksUri", JWKS_URI );
+        configurations.put( "issuer.github.audience", AUDIENCE );
+        configurations.put( DEPLOYER_ACCOUNT + "issuer", "github" );
+        configurations.put( DEPLOYER_ACCOUNT + "claims.repository_id", "89012345" );
+        configurations.put( DEPLOYER_ACCOUNT + "claims.environment", "production" );
+        configurations.put( "serviceAccount.reader.issuer", "github" );
+        configurations.put( "serviceAccount.reader.subject", "repo:acme/docs:ref:refs/heads/main" );
         standardProviderConfig.activate( configurations );
 
         for ( final String name : new String[]{"deployer", "reader"} )
@@ -308,7 +311,7 @@ public class JwtHandlerTest
 
     private void giveRoles()
     {
-        configurations.put( GITHUB + "account.deployer.roles", "role:system.admin, " + CONTENT_MANAGER );
+        configurations.put( DEPLOYER_ACCOUNT + "roles", "role:system.admin, " + CONTENT_MANAGER );
     }
 
     @Test
@@ -384,5 +387,84 @@ public class JwtHandlerTest
         assertTrue( login( TestHelper.generateIssuerToken( ISSUER, AUDIENCE, "repo:acme/site", production(), 300 ) ) );
         final AuthenticationInfo info = ContextAccessor.current().getLocalScope().getAttribute( AuthenticationInfo.class );
         assertFalse( info.hasRole( RoleKeys.ADMIN ) );
+    }
+
+    private static final PrincipalKey ALICE = PrincipalKey.from( "user:enonic-cloud:alice" );
+
+    private void mayActForCloudUsers()
+    {
+        configurations.put( DEPLOYER_ACCOUNT + "impersonate.header", "X-On-Behalf-Of" );
+        configurations.put( DEPLOYER_ACCOUNT + "impersonate.idProvider", "enonic-cloud" );
+        trustGithub();
+
+        final User deployer = User.create().key( DEPLOYER ).displayName( "deployer" ).login( "deployer" ).build();
+        Mockito.when( securityService.authenticate( Mockito.any( AuthenticationToken.class ) ) )
+            .thenReturn( AuthenticationInfo.create().user( deployer ).principals( RoleKeys.ADMIN, RoleKeys.AUTHENTICATED ).build() );
+        final User alice = User.create().key( ALICE ).displayName( "Alice" ).login( "alice" ).build();
+        Mockito.<Optional<? extends Principal>>when( securityService.getPrincipal( ALICE ) ).thenReturn( Optional.of( alice ) );
+    }
+
+    private AuthenticationInfo loginOnBehalfOf( final String name )
+        throws Exception
+    {
+        this.portalRequest.getHeaders().put( "x-on-behalf-of", name );
+        assertTrue( login( TestHelper.generateIssuerToken( ISSUER, AUDIENCE, "repo:acme/site", production(), 300 ) ) );
+        return ContextAccessor.current().getLocalScope().getAttribute( AuthenticationInfo.class );
+    }
+
+    @Test
+    public void testAnAccountActsForTheUserItNamesWithItsOwnAuthority()
+        throws Exception
+    {
+        mayActForCloudUsers();
+
+        final AuthenticationInfo info = loginOnBehalfOf( "alice" );
+
+        assertEquals( ALICE, info.getUser().getKey() );
+        assertEquals( DEPLOYER, info.getActor() );
+        assertTrue( info.hasRole( RoleKeys.ADMIN ) );
+        assertFalse( info.getPrincipals().contains( DEPLOYER ) );
+    }
+
+    @Test
+    public void testAnAccountActsForItselfWhenItNamesNoOneWhoCanBeLoggedIn()
+        throws Exception
+    {
+        mayActForCloudUsers();
+        Mockito.<Optional<? extends Principal>>when( securityService.getPrincipal( Mockito.any( PrincipalKey.class ) ) )
+            .thenReturn( Optional.empty() );
+        Mockito.<Optional<? extends Principal>>when( securityService.getPrincipal( DEPLOYER ) )
+            .thenReturn( Optional.of( User.create().key( DEPLOYER ).displayName( "deployer" ).login( "deployer" ).build() ) );
+
+        for ( final String name : new String[]{"bob", " ", "user:system:su", "a/b"} )
+        {
+            final AuthenticationInfo info = loginOnBehalfOf( name );
+            assertEquals( DEPLOYER, info.getUser().getKey(), name );
+            assertNull( info.getActor(), name );
+        }
+    }
+
+    @Test
+    public void testAnAccountCannotActForTheSuperUser()
+        throws Exception
+    {
+        configurations.put( DEPLOYER_ACCOUNT + "impersonate.header", "X-On-Behalf-Of" );
+        configurations.put( DEPLOYER_ACCOUNT + "impersonate.idProvider", "system" );
+        trustGithub();
+        Mockito.<Optional<? extends Principal>>when( securityService.getPrincipal( PrincipalKey.ofSuperUser() ) )
+            .thenReturn( Optional.of( User.create().key( PrincipalKey.ofSuperUser() ).displayName( "su" ).login( "su" ).build() ) );
+
+        assertNotEquals( PrincipalKey.ofSuperUser(), loginOnBehalfOf( "su" ).getUser().getKey() );
+    }
+
+    @Test
+    public void testAnAccountWithoutLeaveActsForItself()
+        throws Exception
+    {
+        trustGithub();
+        Mockito.<Optional<? extends Principal>>when( securityService.getPrincipal( ALICE ) )
+            .thenReturn( Optional.of( User.create().key( ALICE ).displayName( "Alice" ).login( "alice" ).build() ) );
+
+        assertNotEquals( ALICE, loginOnBehalfOf( "alice" ).getUser().getKey() );
     }
 }

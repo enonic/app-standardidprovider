@@ -24,8 +24,6 @@ public class StandardProviderConfigServiceImpl
 
     private static final String AUTOLOGIN_BASIC_ENABLED_CONFIG = "idprovider.{{idProvider}}.autologin.basic.enabled";
 
-    private static final String SERVICE_ACCOUNT_CONFIG = "serviceAccount.";
-
     private static final boolean DEFAULT_JWT_ENABLED = true;
 
     private static final boolean DEFAULT_BASIC_ENABLED = true;
@@ -43,7 +41,7 @@ public class StandardProviderConfigServiceImpl
     public void activate( final Map<String, String> configuration )
     {
         this.configuration = configuration;
-        this.issuers = FederatedIssuerParser.parse( configuration, SERVICE_ACCOUNT_CONFIG );
+        this.issuers = FederatedIssuerParser.parse( configuration );
     }
 
     @Override
