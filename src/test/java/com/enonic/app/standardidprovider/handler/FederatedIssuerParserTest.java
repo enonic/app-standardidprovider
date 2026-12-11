@@ -124,15 +124,15 @@ class FederatedIssuerParserTest
         assertNull( parse( configuration ).getFirst().impersonation() );
 
         configuration.put( "issuer.github.impersonate.header", "X-On-Behalf-Of" );
-        assertEquals( new FederatedIssuer.Impersonation( "X-On-Behalf-Of", null, null, FederatedIssuer.Unknown.REFUSE ),
+        assertEquals( byAccount( "X-On-Behalf-Of", null, null, FederatedIssuer.Unknown.REFUSE ),
                       parse( configuration ).getFirst().impersonation() );
 
         configuration.put( "issuer.github.impersonate.unknown", "self" );
-        assertEquals( new FederatedIssuer.Impersonation( "X-On-Behalf-Of", null, null, FederatedIssuer.Unknown.SELF ),
+        assertEquals( byAccount( "X-On-Behalf-Of", null, null, FederatedIssuer.Unknown.SELF ),
                       parse( configuration ).getFirst().impersonation() );
 
         configuration.put( "issuer.github.impersonate.unknown", "refuse" );
-        assertEquals( new FederatedIssuer.Impersonation( "X-On-Behalf-Of", null, null, FederatedIssuer.Unknown.REFUSE ),
+        assertEquals( byAccount( "X-On-Behalf-Of", null, null, FederatedIssuer.Unknown.REFUSE ),
                       parse( configuration ).getFirst().impersonation() );
 
         configuration.put( "issuer.github.impersonate.unknown", "true" );
@@ -140,19 +140,34 @@ class FederatedIssuerParserTest
     }
 
     @Test
+    void an_issuer_whose_accounts_act_for_users_with_the_users_own_roles()
+    {
+        final Map<String, String> configuration = with( "issuer.github.impersonate.header", "X-On-Behalf-Of" );
+        configuration.put( "issuer.github.impersonate.roles", "user" );
+        assertEquals( FederatedIssuer.Roles.USER, parse( configuration ).getFirst().impersonation().roles() );
+
+        configuration.put( "issuer.github.impersonate.roles", "account" );
+        assertEquals( FederatedIssuer.Roles.ACCOUNT, parse( configuration ).getFirst().impersonation().roles() );
+
+        configuration.put( "issuer.github.impersonate.roles", "both" );
+        assertTrue( parse( configuration ).isEmpty() );
+        assertNoIssuer( "issuer.github.impersonate.roles", "user" );
+    }
+
+    @Test
     void an_issuer_whose_tokens_name_the_user_to_act_for()
     {
         final Map<String, String> configuration = github();
         configuration.put( "issuer.github.impersonate.claim", "email" );
-        assertEquals( new FederatedIssuer.Impersonation( null, "email", null, FederatedIssuer.Unknown.REFUSE ),
+        assertEquals( byAccount( null, "email", null, FederatedIssuer.Unknown.REFUSE ),
                       parse( configuration ).getFirst().impersonation() );
 
         configuration.put( "issuer.github.impersonate.unknown", "transient" );
-        assertEquals( new FederatedIssuer.Impersonation( null, "email", null, FederatedIssuer.Unknown.TRANSIENT ),
+        assertEquals( byAccount( null, "email", null, FederatedIssuer.Unknown.TRANSIENT ),
                       parse( configuration ).getFirst().impersonation() );
 
         configuration.put( "issuer.github.impersonate.prefix", "accounts.google.com:" );
-        assertEquals( new FederatedIssuer.Impersonation( null, "email", "accounts.google.com:", FederatedIssuer.Unknown.TRANSIENT ),
+        assertEquals( byAccount( null, "email", "accounts.google.com:", FederatedIssuer.Unknown.TRANSIENT ),
                       parse( configuration ).getFirst().impersonation() );
         configuration.put( "issuer.github.impersonate.prefix", "" );
         assertTrue( parse( configuration ).isEmpty(), "an empty prefix" );
@@ -312,6 +327,12 @@ class FederatedIssuerParserTest
 
         assertEquals( List.of( "github" ), parse( configuration ).stream().map( FederatedIssuer::name ).toList() );
         assertEquals( List.of( "deployer" ), accounts( configuration ) );
+    }
+
+    private static FederatedIssuer.Impersonation byAccount( final String header, final String claim, final String prefix,
+                                                            final FederatedIssuer.Unknown unknown )
+    {
+        return new FederatedIssuer.Impersonation( header, claim, prefix, unknown, FederatedIssuer.Roles.ACCOUNT );
     }
 
     private static Map<String, String> with( final String key, final String value )

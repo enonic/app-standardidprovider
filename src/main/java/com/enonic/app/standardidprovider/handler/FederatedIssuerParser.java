@@ -49,11 +49,14 @@ final class FederatedIssuerParser
 
     private static final Set<String> ISSUER_SETTINGS =
         Set.of( "iss", "jwksUri", "caCertPath", "bearerTokenPath", "aud", "audSelf", "tokenHeader", "impersonate.header",
-                "impersonate.claim", "impersonate.prefix", "impersonate.unknown" );
+                "impersonate.claim", "impersonate.prefix", "impersonate.unknown", "impersonate.roles" );
 
     private static final Map<String, FederatedIssuer.Unknown> UNKNOWN =
         Map.of( "refuse", FederatedIssuer.Unknown.REFUSE, "self", FederatedIssuer.Unknown.SELF, "transient",
                 FederatedIssuer.Unknown.TRANSIENT );
+
+    private static final Map<String, FederatedIssuer.Roles> ROLES =
+        Map.of( "account", FederatedIssuer.Roles.ACCOUNT, "user", FederatedIssuer.Roles.USER );
 
     private static final Set<PrincipalKey> UNGRANTABLE_ROLES = Set.of( RoleKeys.EVERYONE, RoleKeys.AUTHENTICATED );
 
@@ -162,8 +165,12 @@ final class FederatedIssuerParser
         check( unknown == null || impersonates, "impersonate.unknown is set without an impersonate.header or impersonate.claim" );
         check( unknown == null || UNKNOWN.containsKey( unknown ), "impersonate.unknown is none of refuse, self and transient" );
         final FederatedIssuer.Unknown whenUnknown = unknown == null ? FederatedIssuer.Unknown.REFUSE : UNKNOWN.get( unknown );
+        final String roles = properties.get( "impersonate.roles" );
+        check( roles == null || impersonates, "impersonate.roles is set without an impersonate.header or impersonate.claim" );
+        check( roles == null || ROLES.containsKey( roles ), "impersonate.roles is neither account nor user" );
+        final FederatedIssuer.Roles whose = roles == null ? FederatedIssuer.Roles.ACCOUNT : ROLES.get( roles );
         final FederatedIssuer.Impersonation impersonation =
-            impersonates ? new FederatedIssuer.Impersonation( impersonateHeader, impersonateClaim, prefix, whenUnknown ) : null;
+            impersonates ? new FederatedIssuer.Impersonation( impersonateHeader, impersonateClaim, prefix, whenUnknown, whose ) : null;
 
         return new FederatedIssuer( name, iss, jwks, aud, audSelf, tokenHeader, impersonation, List.of() );
     }
