@@ -38,6 +38,7 @@ import com.enonic.xp.security.auth.AuthenticationInfo;
 import com.enonic.xp.security.auth.AuthenticationToken;
 import com.enonic.xp.security.auth.VerifiedUsernameAuthToken;
 import com.enonic.xp.testing.ScriptTestSupport;
+import com.enonic.xp.web.vhost.VirtualHost;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -257,6 +258,73 @@ public class JwtHandlerTest
 
         assertFalse( login( TestHelper.generateIssuerToken( ISSUER, "https://other.example.com", "repo:acme/site", production(), 300 ) ) );
         verify( securityService, never() ).authenticate( Mockito.any() );
+    }
+
+    private void comesThrough( final String host, final int port, final String source )
+    {
+        this.portalRequest.setScheme( "https" );
+        this.portalRequest.setHost( host );
+        this.portalRequest.setPort( port );
+        final VirtualHost mapping = Mockito.mock( VirtualHost.class );
+        Mockito.when( mapping.getSource() ).thenReturn( source );
+        this.portalRequest.setVirtualHost( mapping );
+    }
+
+    @Test
+    public void testIssuerTokenForTheAddressOfTheMappingTheRequestComesThroughLogsInWhenTheIssuerSaysSo()
+        throws Exception
+    {
+        configurations.put( "issuer.github.audSelf", "true" );
+        trustGithub();
+        comesThrough( "deploy.example.com", 443, "/admin" );
+
+        assertTrue( login( TestHelper.generateIssuerToken( ISSUER, "https://deploy.example.com/admin", "repo:acme/site", production(), 300 ) ) );
+        assertTrue( login( TestHelper.generateIssuerToken( ISSUER, AUDIENCE, "repo:acme/site", production(), 300 ) ),
+                    "the audiences listed still apply" );
+        assertFalse( login( TestHelper.generateIssuerToken( ISSUER, "https://deploy.example.com", "repo:acme/site", production(), 300 ) ),
+                     "the host without the mapping's path" );
+
+        comesThrough( "other.example.com", 8443, "/" );
+        assertFalse(
+            login( TestHelper.generateIssuerToken( ISSUER, "https://deploy.example.com/admin", "repo:acme/site", production(), 300 ) ),
+            "a token for another mapping" );
+        assertTrue( login( TestHelper.generateIssuerToken( ISSUER, "https://other.example.com:8443", "repo:acme/site", production(), 300 ) ),
+                    "the root mapping on a port of its own" );
+    }
+
+    @Test
+    public void testIssuerTokenForTheAddressOfTheMappingIsRefusedUnlessTheIssuerSaysSo()
+        throws Exception
+    {
+        trustGithub();
+        comesThrough( "deploy.example.com", 443, "/" );
+
+        assertFalse( login( TestHelper.generateIssuerToken( ISSUER, "https://deploy.example.com", "repo:acme/site", production(), 300 ) ) );
+        verify( securityService, never() ).authenticate( Mockito.any() );
+    }
+
+    @Test
+    public void testAnAccountIsLoggedInByAnyOfItsTrusts()
+        throws Exception
+    {
+        configurations.put( DEPLOYER_ACCOUNT + "trust.docs.issuer", "github" );
+        configurations.put( DEPLOYER_ACCOUNT + "trust.docs.claims.repository", "acme/docs" );
+        trustGithub();
+
+        assertTrue( login( TestHelper.generateIssuerToken( ISSUER, AUDIENCE, "repo:acme/docs", Map.of( "repository", "acme/docs" ), 300 ) ) );
+        assertEquals( "deployer", loggedInAs() );
+    }
+
+    @Test
+    public void testATokenTwoTrustsOfOneAccountMatchLogsItIn()
+        throws Exception
+    {
+        configurations.put( DEPLOYER_ACCOUNT + "trust.site.issuer", "github" );
+        configurations.put( DEPLOYER_ACCOUNT + "trust.site.claims.repository", "acme/site" );
+        trustGithub();
+
+        assertTrue( login( TestHelper.generateIssuerToken( ISSUER, AUDIENCE, "repo:acme/site", production(), 300 ) ) );
+        assertEquals( "deployer", loggedInAs() );
     }
 
     @Test

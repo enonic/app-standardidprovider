@@ -5,6 +5,7 @@ import java.net.URISyntaxException;
 import java.nio.file.InvalidPathException;
 import java.nio.file.Path;
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -31,6 +32,8 @@ final class FederatedIssuerParser
 
     private static final String USER = "user.";
 
+    private static final String TRUST = "trust.";
+
     private static final Pattern NAME = Pattern.compile( "[A-Za-z0-9_-]+" );
 
     private static final Pattern ACCOUNT_NAME = Pattern.compile( "[a-z0-9][a-z0-9_-]*" );
@@ -45,11 +48,8 @@ final class FederatedIssuerParser
     private static final Set<String> UNIDENTIFYING_CLAIMS = Set.of( "iss", "aud", "exp", "nbf", "iat", "jti" );
 
     private static final Set<String> ISSUER_SETTINGS =
-        Set.of( "iss", "jwksUri", "caCertPath", "bearerTokenPath", "aud", "tokenHeader", "impersonate.header", "impersonate.claim",
+        Set.of( "iss", "jwksUri", "caCertPath", "bearerTokenPath", "aud", "audSelf", "tokenHeader", "impersonate.header", "impersonate.claim",
                 "impersonate.prefix", "impersonate.unknown" );
-
-    private static final Set<String> ACCOUNT_SETTINGS =
-        Set.of( "issuer", "roles" );
 
     private static final Map<String, FederatedIssuer.Unknown> UNKNOWN =
         Map.of( "refuse", FederatedIssuer.Unknown.REFUSE, "self", FederatedIssuer.Unknown.SELF, "transient",
@@ -83,9 +83,11 @@ final class FederatedIssuerParser
         blocks( configuration, USER ).forEach( ( name, properties ) -> {
             try
             {
-                final String issuer = required( properties, "issuer" );
-                check( issuers.containsKey( issuer ), "there is no issuer [" + issuer + "]" );
-                accounts.computeIfAbsent( issuer, key -> new ArrayList<>() ).add( account( name, properties ) );
+                final Map<Trust, FederatedIssuer.Account> trusts = trusts( name, properties );
+                trusts.keySet()
+                    .forEach( trust -> check( issuers.containsKey( trust.issuer() ), "there is no issuer [" + trust.issuer() + "]" ) );
+                trusts.forEach(
+                    ( trust, account ) -> accounts.computeIfAbsent( trust.issuer(), key -> new ArrayList<>() ).add( account ) );
             }
             catch ( IllegalArgumentException e )
             {
@@ -95,7 +97,8 @@ final class FederatedIssuerParser
 
         return issuers.values()
             .stream()
-            .map( issuer -> new FederatedIssuer( issuer.name(), issuer.iss(), issuer.jwks(), issuer.aud(), issuer.tokenHeader(),
+            .map( issuer -> new FederatedIssuer( issuer.name(), issuer.iss(), issuer.jwks(), issuer.aud(), issuer.audSelf(),
+                                                 issuer.tokenHeader(),
                                                  issuer.impersonation(),
                                                  accounts.getOrDefault( issuer.name(), List.of() ) ) )
             .toList();
@@ -131,8 +134,11 @@ final class FederatedIssuerParser
         final URI jwksUri = httpsUri( required( properties, "jwksUri" ) );
         final JwksSource jwks = new JwksSource( jwksUri, path( properties, "caCertPath" ), path( properties, "bearerTokenPath" ) );
         final List<String> aud =
-            Stream.of( required( properties, "aud" ).split( "," ) ).map( String::trim ).filter( value -> !value.isEmpty() ).toList();
-        check( !aud.isEmpty(), "aud is empty" );
+            Stream.of( properties.getOrDefault( "aud", "" ).split( "," ) ).map( String::trim ).filter( value -> !value.isEmpty() ).toList();
+        final String self = properties.get( "audSelf" );
+        check( self == null || "true".equals( self ) || "false".equals( self ), "audSelf is neither true nor false" );
+        final boolean audSelf = "true".equals( self );
+        check( !aud.isEmpty() || audSelf, "aud is not set and audSelf is not true" );
 
         final String header = properties.get( "tokenHeader" );
         final String tokenHeader = "authorization".equalsIgnoreCase( header ) ? null : header;
@@ -159,36 +165,72 @@ final class FederatedIssuerParser
         final FederatedIssuer.Impersonation impersonation =
             impersonates ? new FederatedIssuer.Impersonation( impersonateHeader, impersonateClaim, prefix, whenUnknown ) : null;
 
-        return new FederatedIssuer( name, iss, jwks, aud, tokenHeader, impersonation, List.of() );
+        return new FederatedIssuer( name, iss, jwks, aud, audSelf, tokenHeader, impersonation, List.of() );
     }
 
-    private static FederatedIssuer.Account account( final String name, final Map<String, String> properties )
+    /**
+     * A trust of a user: its own name, empty for the one of {@code issuer} and {@code claims} at the top of the block,
+     * and the name of its issuer.
+     */
+    private record Trust(String name, String issuer)
+    {
+    }
+
+    /**
+     * The trusts of a user, each as an account of its issuer: one by the {@code issuer} and {@code claims} at the top
+     * of the block, and one by each {@code trust.<name>} in it. The roles are the user's, whichever trust logs it in.
+     */
+    private static Map<Trust, FederatedIssuer.Account> trusts( final String name, final Map<String, String> properties )
     {
         check( ACCOUNT_NAME.matcher( name ).matches() && !RESERVED_ACCOUNTS.contains( name ), "its name cannot be an account" );
 
-        final Map<String, String> claims = new TreeMap<>();
+        final Map<String, Map<String, String>> trusts = new TreeMap<>();
         properties.forEach( ( key, value ) -> {
             check( !value.isEmpty(), "[" + key + "] is empty" );
-            if ( key.startsWith( "claims." ) )
+            if ( key.startsWith( TRUST ) )
             {
-                final String claim = key.substring( "claims.".length() );
-                check( !claim.isEmpty() && !UNIDENTIFYING_CLAIMS.contains( claim ),
-                       "claim [" + claim + "] does not tell one workload from another" );
-                claims.put( claim, value );
+                final String rest = key.substring( TRUST.length() );
+                final int dot = rest.indexOf( '.' );
+                check( dot > 0, "[" + key + "] is not a setting" );
+                final String trust = rest.substring( 0, dot );
+                check( NAME.matcher( trust ).matches(), "trust [" + trust + "] holds other than letters, digits, dashes and underscores" );
+                trusts.computeIfAbsent( trust, any -> new TreeMap<>() ).put( rest.substring( dot + 1 ), value );
             }
-            else
+            else if ( !"roles".equals( key ) )
             {
-                check( ACCOUNT_SETTINGS.contains( key ), "[" + key + "] is not a setting" );
+                trusts.computeIfAbsent( "", any -> new TreeMap<>() ).put( key, value );
             }
         } );
-        check( !claims.isEmpty(), "it says nothing a token must carry" );
+        check( !trusts.isEmpty(), "it names no issuer" );
 
         final List<PrincipalKey> roles = properties.containsKey( "roles" ) ? Stream.of( properties.get( "roles" ).split( "," ) )
             .map( String::trim )
             .map( FederatedIssuerParser::role )
             .toList() : List.of();
 
-        return new FederatedIssuer.Account( name, claims, roles );
+        final Map<Trust, FederatedIssuer.Account> accounts = new LinkedHashMap<>();
+        trusts.forEach( ( trust, settings ) -> {
+            final String where = trust.isEmpty() ? "" : "trust [" + trust + "]: ";
+            final Map<String, String> claims = new TreeMap<>();
+            settings.forEach( ( key, value ) -> {
+                if ( key.startsWith( "claims." ) )
+                {
+                    final String claim = key.substring( "claims.".length() );
+                    check( !claim.isEmpty() && !UNIDENTIFYING_CLAIMS.contains( claim ),
+                           where + "claim [" + claim + "] does not tell one workload from another" );
+                    claims.put( claim, value );
+                }
+                else
+                {
+                    check( "issuer".equals( key ), where + "[" + key + "] is not a setting" );
+                }
+            } );
+            final String issuer = settings.get( "issuer" );
+            check( issuer != null, where + "issuer is not set" );
+            check( !claims.isEmpty(), where + "it says nothing a token must carry" );
+            accounts.put( new Trust( trust, issuer ), new FederatedIssuer.Account( name, claims, roles ) );
+        } );
+        return accounts;
     }
 
     private static boolean isOwnHeader( final String header )

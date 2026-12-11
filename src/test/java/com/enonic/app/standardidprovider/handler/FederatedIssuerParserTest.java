@@ -11,6 +11,7 @@ import org.junit.jupiter.api.Test;
 import com.enonic.xp.security.PrincipalKey;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -217,6 +218,61 @@ class FederatedIssuerParserTest
         assertNoAccount( "user.deployer.impersonate.header", "X-On-Behalf-Of" );
         assertNoAccount( "user.deployer.impersonate.idProvider", "enonic-cloud" );
         assertNoAccount( "user.deployer.impersonateHeader", "X-On-Behalf-Of" );
+    }
+
+    @Test
+    void an_issuer_that_takes_the_address_a_request_comes_to_as_audience()
+    {
+        assertFalse( parse( github() ).getFirst().audSelf() );
+
+        final Map<String, String> configuration = with( "issuer.github.audSelf", "true" );
+        assertTrue( parse( configuration ).getFirst().audSelf() );
+        configuration.remove( "issuer.github.aud" );
+        assertEquals( List.of(), parse( configuration ).getFirst().aud(), "no other audience" );
+
+        configuration.put( "issuer.github.audSelf", "false" );
+        assertTrue( parse( configuration ).isEmpty(), "no audience at all" );
+        assertNoIssuer( "issuer.github.audSelf", "yes" );
+    }
+
+    @Test
+    void an_account_trusted_by_several_issuers_or_by_one_in_several_ways()
+    {
+        final Map<String, String> configuration = github();
+        configuration.put( "issuer.google.iss", "https://accounts.google.com" );
+        configuration.put( "issuer.google.jwksUri", "https://www.googleapis.com/oauth2/v3/certs" );
+        configuration.put( "issuer.google.aud", "https://xp.example.com" );
+        configuration.put( "user.deployer.roles", "role:system.admin" );
+        configuration.put( "user.deployer.trust.docs.issuer", "github" );
+        configuration.put( "user.deployer.trust.docs.claims.repository_id", "89012346" );
+        configuration.put( "user.deployer.trust.cloud-run.issuer", "google" );
+        configuration.put( "user.deployer.trust.cloud-run.claims.sub", "112233445566778899" );
+
+        final List<PrincipalKey> admin = List.of( PrincipalKey.from( "role:system.admin" ) );
+        final Map<String, List<FederatedIssuer.Account>> byIssuer = new HashMap<>();
+        parse( configuration ).forEach( issuer -> byIssuer.put( issuer.name(), issuer.accounts() ) );
+
+        assertEquals( List.of( new FederatedIssuer.Account( "deployer", Map.of( "repository_id", "89012345", "environment", "production" ),
+                                                            admin ),
+                               new FederatedIssuer.Account( "deployer", Map.of( "repository_id", "89012346" ), admin ) ),
+                      byIssuer.get( "github" ) );
+        assertEquals( List.of( new FederatedIssuer.Account( "deployer", Map.of( "sub", "112233445566778899" ), admin ) ),
+                      byIssuer.get( "google" ) );
+
+        configuration.keySet().removeIf( key -> key.startsWith( "user.deployer." ) && !key.contains( ".trust." ) );
+        assertEquals( List.of( "deployer", "deployer" ), accounts( configuration ), "trusts alone" );
+    }
+
+    @Test
+    void an_account_with_a_trust_that_could_let_in_more_than_it_says_is_left_out_as_a_whole()
+    {
+        assertNoAccount( "user.deployer.trust.docs.issuer", "gitlab" );
+        assertNoAccount( "user.deployer.trust.docs.issuer", "github" );
+        assertNoAccount( "user.deployer.trust.docs.claims.aud", "https://xp.example.com" );
+        assertNoAccount( "user.deployer.trust.docs.sub", "repo:acme/docs" );
+        assertNoAccount( "user.deployer.trust.docs", "github" );
+        assertNoAccount( "user.deployer.trust.do.cs.issuer", "github" );
+        assertNoAccount( "user.deployer.trust.docs.roles", "role:system.admin" );
     }
 
     @Test
