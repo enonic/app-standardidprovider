@@ -48,7 +48,7 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 /**
  * Keeps the keys of each issuer for an hour. A key id it does not hold makes it read the keys again, as an issuer
  * that rotates its keys signs with one published since, though no more than once a minute, so tokens with made-up
- * key ids cannot make it call the issuer at will.
+ * key ids cannot make it call the issuer at will. A key it holds is handed over without waiting for such a read.
  */
 @Component(immediate = true)
 public class JwksServiceImpl
@@ -87,6 +87,11 @@ public class JwksServiceImpl
     @Override
     public Optional<PublicKey> getKey( final JwksSource source, final String keyId )
     {
+        final Keys known = cache.get( source );
+        if ( known != null && clock.instant().isBefore( known.readAt.plus( KEEP ) ) && known.byId.containsKey( keyId ) )
+        {
+            return Optional.of( known.byId.get( keyId ) );
+        }
         final Keys keys = cache.compute( source, ( key, held ) -> {
             final Instant now = clock.instant();
             final boolean fresh = held != null && now.isBefore( held.readAt.plus( KEEP ) );
@@ -127,6 +132,10 @@ public class JwksServiceImpl
             try
             {
                 final String type = key.path( "kty" ).asText();
+                if ( !verifies( key, "RSA".equals( type ) ? "RS256" : "ES256" ) )
+                {
+                    continue;
+                }
                 if ( "RSA".equals( type ) )
                 {
                     keys.put( keyId, KeyFactory.getInstance( "RSA" )
@@ -144,6 +153,29 @@ public class JwksServiceImpl
             }
         }
         return Map.copyOf( keys );
+    }
+
+    /**
+     * Whether a key that says what it is for, says it is for verifying signatures of the algorithm of its kind.
+     */
+    private static boolean verifies( final JsonNode key, final String algorithm )
+    {
+        if ( key.has( "alg" ) && !algorithm.equals( key.path( "alg" ).asText() ) )
+        {
+            return false;
+        }
+        if ( !key.has( "key_ops" ) )
+        {
+            return true;
+        }
+        for ( final JsonNode operation : key.path( "key_ops" ) )
+        {
+            if ( "verify".equals( operation.asText() ) )
+            {
+                return true;
+            }
+        }
+        return false;
     }
 
     private static BigInteger number( final JsonNode key, final String name )

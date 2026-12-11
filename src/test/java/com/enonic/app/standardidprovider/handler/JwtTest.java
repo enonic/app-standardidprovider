@@ -186,12 +186,23 @@ class JwtTest
     }
 
     @Test
+    void a_time_may_have_a_fraction()
+    {
+        assertEquals( NOW, Jwt.parse( raw( "{}", "{\"exp\":" + NOW.getEpochSecond() + ".75}" ) ).getExpiresAt() );
+        assertEquals( NOW, Jwt.parse( raw( "{}", "{\"exp\":" + NOW.getEpochSecond() / 10 + "e1}" ) ).getExpiresAt() );
+        assertEquals( Instant.EPOCH, Jwt.parse( raw( "{}", "{\"exp\":1e-999999999}" ) ).getExpiresAt() );
+    }
+
+    @Test
     void what_is_no_token_is_not_read()
     {
         final String header = "{\"alg\":\"RS256\"}";
         for ( final String token : new String[]{"", "a.b", "a.b.c.d", "a..c", ".b.c", "a.b.", "not a token", raw( "[]", "{}" ),
             raw( header, "\"text\"" ), raw( header, "{" ), raw( "{\"alg\":\"RS256\",\"alg\":\"none\"}", "{}" ),
             raw( header, "{\"sub\":\"a\",\"sub\":\"b\"}" ), raw( header, "{\"exp\":\"tomorrow\"}" ), raw( header, "{\"iat\":true}" ),
+            raw( header, "{\"sub\":\"a\"}{\"sub\":\"b\"}" ), raw( header + "{}", "{}" ), raw( header, "{} 1" ),
+            raw( header, "{\"exp\":-18446744071709551616}" ), raw( header, "{\"nbf\":18446744073709551616}" ),
+            raw( header, "{\"iat\":1e999999999}" ), raw( header, "{\"exp\":-1e999999999}" ),
             raw( "{\"alg\":\"RS256\",\"crit\":[\"b64\"]}", "{}" ), raw( header, "{}" ).replace( ".c2ln", ".***" )} )
         {
             assertThrows( IllegalArgumentException.class, () -> Jwt.parse( token ), token );

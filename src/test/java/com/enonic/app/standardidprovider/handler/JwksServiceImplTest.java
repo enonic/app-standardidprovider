@@ -14,6 +14,9 @@ import java.time.Instant;
 import java.time.ZoneOffset;
 import java.util.Base64;
 import java.util.Map;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
 
@@ -30,12 +33,26 @@ class JwksServiceImplTest
 
     private final AtomicInteger fetches = new AtomicInteger();
 
+    private final AtomicReference<CountDownLatch> stall = new AtomicReference<>();
+
     private final AtomicReference<String> published = new AtomicReference<>( jwks( "first" ) );
 
     private final AtomicReference<Instant> now = new AtomicReference<>( Instant.parse( "2026-12-10T10:00:00Z" ) );
 
     private final JwksServiceImpl service = new JwksServiceImpl( uri -> {
         fetches.incrementAndGet();
+        final CountDownLatch release = stall.get();
+        if ( release != null )
+        {
+            try
+            {
+                release.await();
+            }
+            catch ( InterruptedException e )
+            {
+                throw new IOException( e );
+            }
+        }
         final String body = published.get();
         if ( body == null )
         {
@@ -167,6 +184,52 @@ class JwksServiceImplTest
 
         assertEquals( java.util.Set.of( "good" ), JwksServiceImpl.parse( body.getBytes( StandardCharsets.UTF_8 ) ).keySet() );
         assertTrue( JwksServiceImpl.parse( "{}".getBytes( StandardCharsets.UTF_8 ) ).isEmpty() );
+    }
+
+    @Test
+    void a_key_for_something_else_than_verifying_its_algorithm_does_not_count()
+        throws Exception
+    {
+        final String body = "{\"keys\":[" + with( "pss", "\"alg\":\"PS256\"" ) + "," + with( "es", "\"alg\":\"ES256\"" ) + "," +
+            with( "encrypts", "\"key_ops\":[\"encrypt\"]" ) + "," + with( "no-ops", "\"key_ops\":[]" ) + "," +
+            with( "ops-text", "\"key_ops\":\"verify\"" ) + "," + with( "verifies", "\"key_ops\":[\"sign\",\"verify\"]" ) + "," +
+            with( "says-nothing", "\"x5t\":\"t\"" ) + "]}";
+
+        assertEquals( java.util.Set.of( "verifies", "says-nothing" ),
+                      JwksServiceImpl.parse( body.getBytes( StandardCharsets.UTF_8 ) ).keySet() );
+    }
+
+    private static String with( final String keyId, final String member )
+    {
+        final String alg = member.startsWith( "\"alg\"" ) ? "" : "\"alg\":\"RS256\",";
+        return jwk( keyId, "RSA", "sig" ).replace( "\"alg\":\"RS256\",", alg + member + "," );
+    }
+
+    @Test
+    void a_key_that_is_held_does_not_wait_for_the_keys_to_be_read_again()
+        throws Exception
+    {
+        assertTrue( service.getKey( JWKS, "first" ).isPresent() );
+        pass( Duration.ofMinutes( 2 ) );
+
+        final CountDownLatch release = new CountDownLatch( 1 );
+        stall.set( release );
+        final Thread madeUp = new Thread( () -> service.getKey( JWKS, "made-up" ) );
+        madeUp.start();
+        try
+        {
+            while ( fetches.get() < 2 )
+            {
+                Thread.sleep( 10 );
+            }
+            final CompletableFuture<Boolean> held = CompletableFuture.supplyAsync( () -> service.getKey( JWKS, "first" ).isPresent() );
+            assertTrue( held.get( 2, TimeUnit.SECONDS ) );
+        }
+        finally
+        {
+            release.countDown();
+            madeUp.join();
+        }
     }
 
     @Test

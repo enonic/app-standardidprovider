@@ -1,6 +1,7 @@
 package com.enonic.app.standardidprovider.handler;
 
 import java.io.IOException;
+import java.math.BigDecimal;
 import java.nio.charset.StandardCharsets;
 import java.security.GeneralSecurityException;
 import java.security.PublicKey;
@@ -13,6 +14,7 @@ import java.util.Base64;
 import java.util.List;
 
 import com.fasterxml.jackson.core.JsonParser;
+import com.fasterxml.jackson.databind.DeserializationFeature;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 
@@ -22,9 +24,14 @@ import com.fasterxml.jackson.databind.ObjectMapper;
  */
 public final class Jwt
 {
-    private static final ObjectMapper MAPPER = new ObjectMapper().enable( JsonParser.Feature.STRICT_DUPLICATE_DETECTION );
+    private static final ObjectMapper MAPPER = new ObjectMapper().enable( JsonParser.Feature.STRICT_DUPLICATE_DETECTION )
+        .enable( DeserializationFeature.FAIL_ON_TRAILING_TOKENS );
 
     private static final int P256_BITS = 256;
+
+    private static final BigDecimal EARLIEST = BigDecimal.valueOf( Instant.MIN.getEpochSecond() );
+
+    private static final BigDecimal LATEST = BigDecimal.valueOf( Instant.MAX.getEpochSecond() );
 
     private final JsonNode header;
 
@@ -212,14 +219,12 @@ public final class Jwt
         {
             throw new IllegalArgumentException( "the token's " + name + " is not a number" );
         }
-        try
-        {
-            return Instant.ofEpochSecond( value.decimalValue().longValue() );
-        }
-        catch ( RuntimeException e )
+        final BigDecimal seconds = value.decimalValue();
+        if ( seconds.compareTo( EARLIEST ) < 0 || seconds.compareTo( LATEST ) > 0 )
         {
             throw new IllegalArgumentException( "the token's " + name + " is not a time" );
         }
+        return Instant.ofEpochSecond( seconds.longValue() );
     }
 
     /**
