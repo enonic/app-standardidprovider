@@ -12,14 +12,16 @@ import com.enonic.xp.security.PrincipalKey;
  * @param name     the name the configuration gives the issuer
  * @param iss      the {@code iss} claim its tokens carry
  * @param jwks     where its signing keys are read
- * @param aud      the audiences a token may be for
+ * @param aud      the audiences a token may be for, besides the mapping's own when {@code audSelf}
+ * @param audSelf  whether a token may be for the address of the mapping the request comes through: its origin and the
+ *                 mapping's source path
  * @param tokenHeader the header its tokens arrive in, or null when they arrive as a bearer token in {@code Authorization}
  * @param impersonation how a request of one of its accounts names a user to act for, or null when its accounts act
  *                 for themselves only
  * @param accounts the service accounts that name the issuer
  */
-public record FederatedIssuer(String name, String iss, JwksSource jwks, List<String> aud, String tokenHeader, Impersonation impersonation,
-                              List<Account> accounts)
+public record FederatedIssuer(String name, String iss, JwksSource jwks, List<String> aud, boolean audSelf, String tokenHeader,
+                              Impersonation impersonation, List<Account> accounts)
 {
     public FederatedIssuer
     {
@@ -28,8 +30,9 @@ public record FederatedIssuer(String name, String iss, JwksSource jwks, List<Str
     }
 
     /**
-     * A service account, what a token must carry to log in as it, and the roles it holds. The user is created on its
-     * first token.
+     * One trust of a service account in the issuer: what a token must carry to log in as it, and the roles the account
+     * holds. An account may have several trusts, in one issuer or several, each an account of its own here. The user is
+     * created on its first token.
      *
      * @param name          the user's name
      * @param claims        claims the token must carry with these values

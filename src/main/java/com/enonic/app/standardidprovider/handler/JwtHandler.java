@@ -3,6 +3,7 @@ package com.enonic.app.standardidprovider.handler;
 import java.security.PublicKey;
 import java.time.Instant;
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
@@ -30,6 +31,7 @@ import com.enonic.xp.security.SecurityService;
 import com.enonic.xp.security.User;
 import com.enonic.xp.security.auth.AuthenticationInfo;
 import com.enonic.xp.security.auth.VerifiedUsernameAuthToken;
+import com.enonic.xp.web.vhost.VirtualHost;
 
 public class JwtHandler
     implements ScriptBean
@@ -154,6 +156,21 @@ public class JwtHandler
         return federatedLogin( presented );
     }
 
+    /**
+     * The address of the mapping the request comes through, as a client names it: the origin, then the mapping's source
+     * path unless that is the root. It is the {@code resource} XP's protected resource metadata names for the mapping.
+     */
+    private String selfAudience()
+    {
+        final PortalRequest request = requestSupplier.get();
+        final String scheme = request.getScheme();
+        final int port = request.getPort();
+        final boolean defaultPort = port <= 0 || ( "https".equals( scheme ) ? port == 443 : "http".equals( scheme ) && port == 80 );
+        final VirtualHost mapping = request.getVirtualHost();
+        final String source = mapping == null || "/".equals( mapping.getSource() ) ? "" : mapping.getSource();
+        return scheme + "://" + request.getHost() + ( defaultPort ? "" : ":" + port ) + source;
+    }
+
     private record Presented(FederatedIssuer issuer, Jwt jwt)
     {
     }
@@ -179,18 +196,21 @@ public class JwtHandler
     /**
      * Logs in the one account the tokens are for. Two blocks of the configuration may name one issuer, so the account is
      * looked for under every issuer a token was presented to, and a request that is for two accounts is refused, be
-     * they under one of them or two.
+     * they under one of them or two. Trusts of one account in one issuer that the token matches are that account once.
      */
     private boolean federatedLogin( final List<Presented> presented )
     {
-        final List<Found> found = new ArrayList<>();
+        final Map<String, Found> byAccount = new LinkedHashMap<>();
         for ( final Presented token : presented )
         {
             final FederatedIssuer issuer = token.issuer();
             final Object result = accountOrRefusal( issuer, token.jwt() );
             if ( result instanceof List<?> accounts )
             {
-                accounts.forEach( account -> found.add( new Found( issuer, (FederatedIssuer.Account) account, token.jwt() ) ) );
+                accounts.forEach( account -> {
+                    final FederatedIssuer.Account one = (FederatedIssuer.Account) account;
+                    byAccount.putIfAbsent( issuer.name() + "/" + one.name(), new Found( issuer, one, token.jwt() ) );
+                } );
             }
             else if ( NO_ACCOUNT.equals( result ) && issuer.tokenHeader() != null )
             {
@@ -201,6 +221,7 @@ public class JwtHandler
                 LOG.warn( "Login by issuer [{}] refused: {}", issuer.name(), result );
             }
         }
+        final List<Found> found = List.copyOf( byAccount.values() );
         if ( found.size() != 1 )
         {
             if ( !found.isEmpty() )
@@ -251,7 +272,8 @@ public class JwtHandler
         {
             return "the token is not the issuer's";
         }
-        if ( decodedJwt.getAudience().stream().noneMatch( issuer.aud()::contains ) )
+        final String self = issuer.audSelf() ? selfAudience() : null;
+        if ( decodedJwt.getAudience().stream().noneMatch( aud -> issuer.aud().contains( aud ) || aud.equals( self ) ) )
         {
             return "the token is for another audience";
         }

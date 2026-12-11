@@ -11,6 +11,7 @@ import org.junit.jupiter.api.Test;
 import com.enonic.xp.security.PrincipalKey;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -22,9 +23,9 @@ class FederatedIssuerParserTest
         configuration.put( "issuer.github.iss", "https://token.actions.githubusercontent.com" );
         configuration.put( "issuer.github.jwksUri", "https://token.actions.githubusercontent.com/.well-known/jwks" );
         configuration.put( "issuer.github.aud", "https://xp.example.com, https://xp.example.com/admin" );
-        configuration.put( "user.deployer.issuer", "github" );
-        configuration.put( "user.deployer.claims.repository_id", "89012345" );
-        configuration.put( "user.deployer.claims.environment", "production" );
+        configuration.put( "user.deployer.trust.ci.issuer", "github" );
+        configuration.put( "user.deployer.trust.ci.claims.repository_id", "89012345" );
+        configuration.put( "user.deployer.trust.ci.claims.environment", "production" );
         return configuration;
     }
 
@@ -45,8 +46,8 @@ class FederatedIssuerParserTest
     void an_issuer_with_the_accounts_that_name_it()
     {
         final Map<String, String> configuration = github();
-        configuration.put( "user.reader.issuer", "github" );
-        configuration.put( "user.reader.claims.sub", "repo:acme/site:ref:refs/heads/main" );
+        configuration.put( "user.reader.trust.ci.issuer", "github" );
+        configuration.put( "user.reader.trust.ci.claims.sub", "repo:acme/site:ref:refs/heads/main" );
         configuration.put( "idprovider.system.autologin.jwt.enabled", "true" );
 
         final List<FederatedIssuer> issuers = parse( configuration );
@@ -199,12 +200,12 @@ class FederatedIssuerParserTest
     @Test
     void an_account_that_could_let_in_more_than_it_says_is_left_out()
     {
-        assertNoAccount( "user.deployer.issuer", null );
-        assertNoAccount( "user.deployer.issuer", "gitlab" );
-        assertNoAccount( "user.deployer.claims.iss", "https://token.actions.githubusercontent.com" );
-        assertNoAccount( "user.deployer.claims.aud", "https://xp.example.com" );
-        assertNoAccount( "user.deployer.claims.exp", "1796900000" );
-        assertNoAccount( "user.deployer.claims.sub", "" );
+        assertNoAccount( "user.deployer.trust.ci.issuer", null );
+        assertNoAccount( "user.deployer.trust.ci.issuer", "gitlab" );
+        assertNoAccount( "user.deployer.trust.ci.claims.iss", "https://token.actions.githubusercontent.com" );
+        assertNoAccount( "user.deployer.trust.ci.claims.aud", "https://xp.example.com" );
+        assertNoAccount( "user.deployer.trust.ci.claims.exp", "1796900000" );
+        assertNoAccount( "user.deployer.trust.ci.claims.sub", "" );
         assertNoAccount( "user.deployer.sub", "repo:acme/site" );
         assertNoAccount( "user.deployer.subject", "repo:acme/site" );
         assertNoAccount( "user.deployer.role", "role:system.admin" );
@@ -217,6 +218,61 @@ class FederatedIssuerParserTest
         assertNoAccount( "user.deployer.impersonate.header", "X-On-Behalf-Of" );
         assertNoAccount( "user.deployer.impersonate.idProvider", "enonic-cloud" );
         assertNoAccount( "user.deployer.impersonateHeader", "X-On-Behalf-Of" );
+    }
+
+    @Test
+    void an_issuer_that_takes_the_address_a_request_comes_to_as_audience()
+    {
+        assertFalse( parse( github() ).getFirst().audSelf() );
+
+        final Map<String, String> configuration = with( "issuer.github.audSelf", "true" );
+        assertTrue( parse( configuration ).getFirst().audSelf() );
+        configuration.remove( "issuer.github.aud" );
+        assertEquals( List.of(), parse( configuration ).getFirst().aud(), "no other audience" );
+
+        configuration.put( "issuer.github.audSelf", "false" );
+        assertTrue( parse( configuration ).isEmpty(), "no audience at all" );
+        assertNoIssuer( "issuer.github.audSelf", "yes" );
+    }
+
+    @Test
+    void an_account_trusted_by_several_issuers_or_by_one_in_several_ways()
+    {
+        final Map<String, String> configuration = github();
+        configuration.put( "issuer.google.iss", "https://accounts.google.com" );
+        configuration.put( "issuer.google.jwksUri", "https://www.googleapis.com/oauth2/v3/certs" );
+        configuration.put( "issuer.google.aud", "https://xp.example.com" );
+        configuration.put( "user.deployer.roles", "role:system.admin" );
+        configuration.put( "user.deployer.trust.docs.issuer", "github" );
+        configuration.put( "user.deployer.trust.docs.claims.repository_id", "89012346" );
+        configuration.put( "user.deployer.trust.cloud-run.issuer", "google" );
+        configuration.put( "user.deployer.trust.cloud-run.claims.sub", "112233445566778899" );
+
+        final List<PrincipalKey> admin = List.of( PrincipalKey.from( "role:system.admin" ) );
+        final Map<String, List<FederatedIssuer.Account>> byIssuer = new HashMap<>();
+        parse( configuration ).forEach( issuer -> byIssuer.put( issuer.name(), issuer.accounts() ) );
+
+        assertEquals( List.of( new FederatedIssuer.Account( "deployer", Map.of( "repository_id", "89012345", "environment", "production" ),
+                                                            admin ),
+                               new FederatedIssuer.Account( "deployer", Map.of( "repository_id", "89012346" ), admin ) ),
+                      byIssuer.get( "github" ) );
+        assertEquals( List.of( new FederatedIssuer.Account( "deployer", Map.of( "sub", "112233445566778899" ), admin ) ),
+                      byIssuer.get( "google" ) );
+
+    }
+
+    @Test
+    void an_account_with_a_trust_that_could_let_in_more_than_it_says_is_left_out_as_a_whole()
+    {
+        assertNoAccount( "user.deployer.trust.docs.issuer", "gitlab" );
+        assertNoAccount( "user.deployer.trust.docs.issuer", "github" );
+        assertNoAccount( "user.deployer.trust.docs.claims.aud", "https://xp.example.com" );
+        assertNoAccount( "user.deployer.trust.docs.sub", "repo:acme/docs" );
+        assertNoAccount( "user.deployer.trust.docs", "github" );
+        assertNoAccount( "user.deployer.trust.do.cs.issuer", "github" );
+        assertNoAccount( "user.deployer.trust.docs.roles", "role:system.admin" );
+        assertNoAccount( "user.deployer.issuer", "github" );
+        assertNoAccount( "user.deployer.claims.sub", "repo:acme/site" );
     }
 
     @Test
@@ -235,8 +291,8 @@ class FederatedIssuerParserTest
         for ( final String name : new String[]{"su", "anonymous", "Deployer", "-deployer"} )
         {
             final Map<String, String> configuration = github();
-            configuration.put( "user." + name + ".issuer", "github" );
-            configuration.put( "user." + name + ".claims.sub", "repo:acme/site" );
+            configuration.put( "user." + name + ".trust.ci.issuer", "github" );
+            configuration.put( "user." + name + ".trust.ci.claims.sub", "repo:acme/site" );
 
             assertEquals( List.of( "deployer" ), accounts( configuration ), name );
         }
@@ -249,10 +305,10 @@ class FederatedIssuerParserTest
         configuration.put( "issuer.google.iss", "https://accounts.google.com" );
         configuration.put( "issuer.google.jwksUri", "http://www.googleapis.com/oauth2/v3/certs" );
         configuration.put( "issuer.google.aud", "https://xp.example.com" );
-        configuration.put( "user.importer.issuer", "google" );
-        configuration.put( "user.importer.claims.sub", "112233445566778899" );
-        configuration.put( "user.reader.issuer", "github" );
-        configuration.put( "user.reader.claims.iss", "https://token.actions.githubusercontent.com" );
+        configuration.put( "user.importer.trust.ci.issuer", "google" );
+        configuration.put( "user.importer.trust.ci.claims.sub", "112233445566778899" );
+        configuration.put( "user.reader.trust.ci.issuer", "github" );
+        configuration.put( "user.reader.trust.ci.claims.iss", "https://token.actions.githubusercontent.com" );
 
         assertEquals( List.of( "github" ), parse( configuration ).stream().map( FederatedIssuer::name ).toList() );
         assertEquals( List.of( "deployer" ), accounts( configuration ) );
