@@ -728,8 +728,7 @@ public class JwtHandlerTest
         mayActForUsers();
         final PrincipalKey editors = PrincipalKey.from( "group:enonic-cloud:editors" );
         final User alice = User.create().key( ALICE ).displayName( "Alice" ).login( "alice" ).build();
-        Mockito.when( securityService.authenticate( Mockito.argThat(
-                token -> token instanceof VerifiedUsernameAuthToken verified && "alice".equals( verified.getUsername() ) ) ) )
+        Mockito.when( securityService.authenticate( Mockito.argThat( JwtHandlerTest::isAliceOfTheCloud ) ) )
             .thenReturn( AuthenticationInfo.create().user( alice ).principals( editors, RoleKeys.AUTHENTICATED ).build() );
 
         final AuthenticationInfo info = loginOnBehalfOf( "user:enonic-cloud:alice" );
@@ -738,6 +737,29 @@ public class JwtHandlerTest
         assertEquals( DEPLOYER, info.getActor() );
         assertTrue( info.getPrincipals().contains( editors ) );
         assertFalse( info.hasRole( RoleKeys.ADMIN ), "not the account's" );
+        verify( securityService ).authenticate( Mockito.argThat( JwtHandlerTest::isAliceOfTheCloud ) );
+    }
+
+    /**
+     * Alice's own login, by her id provider: a login by the same name in {@code system} would be another user's.
+     */
+    private static boolean isAliceOfTheCloud( final AuthenticationToken token )
+    {
+        return token instanceof VerifiedUsernameAuthToken verified && "alice".equals( verified.getUsername() ) &&
+            IdProviderKey.from( "enonic-cloud" ).equals( verified.getIdProvider() );
+    }
+
+    @Test
+    public void testAUserWhoCannotLogInIsNotActedForWithTheirOwnRoles()
+        throws Exception
+    {
+        configurations.put( "issuer.github.impersonate.roles", "user" );
+        mayActForUsers();
+        Mockito.when( securityService.authenticate( Mockito.argThat( JwtHandlerTest::isAliceOfTheCloud ) ) )
+            .thenReturn( AuthenticationInfo.unAuthenticated() );
+
+        this.portalRequest.getHeaders().put( "x-on-behalf-of", "user:enonic-cloud:alice" );
+        assertFalse( login( TestHelper.generateIssuerToken( ISSUER, AUDIENCE, "repo:acme/site", production(), 300 ) ) );
     }
 
     @Test
