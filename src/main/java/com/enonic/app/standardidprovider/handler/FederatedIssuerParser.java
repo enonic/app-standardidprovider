@@ -46,7 +46,7 @@ final class FederatedIssuerParser
 
     private static final Set<String> ISSUER_SETTINGS =
         Set.of( "iss", "jwksUri", "caCertPath", "bearerTokenPath", "aud", "tokenHeader", "impersonate.header", "impersonate.claim",
-                "impersonate.unknown" );
+                "impersonate.prefix", "impersonate.unknown" );
 
     private static final Set<String> ACCOUNT_SETTINGS =
         Set.of( "issuer", "roles" );
@@ -147,13 +147,17 @@ final class FederatedIssuerParser
                "[" + impersonateClaim + "] cannot be the impersonate.claim" );
         check( impersonateClaim == null || impersonateHeader == null, "both impersonate.header and impersonate.claim are set" );
 
+        final String prefix = properties.get( "impersonate.prefix" );
+        check( prefix == null || impersonateClaim != null, "impersonate.prefix is set without an impersonate.claim" );
+        check( prefix == null || !prefix.isEmpty(), "impersonate.prefix is empty" );
+
         final boolean impersonates = impersonateHeader != null || impersonateClaim != null;
         final String unknown = properties.get( "impersonate.unknown" );
         check( unknown == null || impersonates, "impersonate.unknown is set without an impersonate.header or impersonate.claim" );
         check( unknown == null || UNKNOWN.containsKey( unknown ), "impersonate.unknown is none of refuse, self and transient" );
         final FederatedIssuer.Unknown whenUnknown = unknown == null ? FederatedIssuer.Unknown.REFUSE : UNKNOWN.get( unknown );
         final FederatedIssuer.Impersonation impersonation =
-            impersonates ? new FederatedIssuer.Impersonation( impersonateHeader, impersonateClaim, whenUnknown ) : null;
+            impersonates ? new FederatedIssuer.Impersonation( impersonateHeader, impersonateClaim, prefix, whenUnknown ) : null;
 
         return new FederatedIssuer( name, iss, jwks, aud, tokenHeader, impersonation, List.of() );
     }

@@ -282,7 +282,7 @@ public class JwtHandler
             : byClaim ? Objects.requireNonNullElse( decodedJwt.getScalar( impersonation.claim() ), "" ) : header( impersonation.header() );
         final AuthenticationInfo forUser = named.isEmpty()
             ? null
-            : impersonate( own, namedKey( named, byClaim ), impersonation.unknown() == FederatedIssuer.Unknown.TRANSIENT );
+            : impersonate( own, namedKey( named, impersonation ), impersonation.unknown() == FederatedIssuer.Unknown.TRANSIENT );
         if ( forUser == null && ( byClaim || !named.isEmpty() ) )
         {
             if ( impersonation.unknown() != FederatedIssuer.Unknown.SELF )
@@ -417,13 +417,20 @@ public class JwtHandler
 
     /**
      * The key a request names a user by. A header holds the key in full. A claim may hold a bare login instead, such
-     * as an email address, which is one of the {@code system} id provider.
+     * as an email address, which is one of the {@code system} id provider, and so is what follows the prefix the
+     * issuer's claim is to begin with: a value of another kind than the one expected names no one.
      */
-    private static PrincipalKey namedKey( final String named, final boolean loginAllowed )
+    private static PrincipalKey namedKey( final String named, final FederatedIssuer.Impersonation impersonation )
     {
         try
         {
-            return loginAllowed && named.indexOf( ':' ) < 0
+            final String prefix = impersonation.prefix();
+            if ( prefix != null )
+            {
+                final String login = named.startsWith( prefix ) ? named.substring( prefix.length() ) : "";
+                return login.isEmpty() ? null : PrincipalKey.ofUser( IdProviderKey.system(), login );
+            }
+            return impersonation.claim() != null && named.indexOf( ':' ) < 0
                 ? PrincipalKey.ofUser( IdProviderKey.system(), named )
                 : PrincipalKey.from( named );
         }

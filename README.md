@@ -64,6 +64,7 @@ the name, so a condition on `claims.sub` alone has that weakness.
 | `bearerTokenPath` | Optional. The full path of a file of the token `jwksUri` is read with, for an address that does not answer just anyone. The file is read each time the keys are. |
 | `impersonate.header` | Optional. The issuer's accounts may then act for a user, named by key in that header. |
 | `impersonate.claim` | Optional, instead of `impersonate.header`. A request is then for the user this claim of the token names. |
+| `impersonate.prefix` | Optional, with `impersonate.claim`. What the claim's value begins with before the login, such as `accounts.google.com:`. A value that begins otherwise names no one. |
 | `impersonate.unknown` | Optional, with either of the two. What becomes of a request that names a user without a record. `refuse`, the default: it is not logged in. `self`: the account acts for itself. `transient`: it is logged in as the named user, who gets no record. |
 | `aud` | The `aud` claim a token must carry. Several values are separated by commas, and one of them is enough. |
 | `tokenHeader` | Optional, `Authorization` by default, where the token is a bearer token. Another header is for a proxy on the way that keeps `Authorization` to itself: the issuer's tokens are then read from that header alone, as the bare token. A token there that matches no account is logged at debug level only, as a proxy may put one on every user's request. |
@@ -150,7 +151,9 @@ With `impersonate.claim`, the token itself says who the request is for, as the t
 Google's Identity-Aware Proxy adds to the requests of the people it lets through. Above, everyone of
 `example.com` who passes the proxy is logged in as `user:system:<email>`, with the roles of `operators`
 and `operators` as the actor, and no user but `operators` is stored. The claim holds a user key, or a
-login, which is then one of `system`. A token without the claim, or with a value that is no name of a
+login, which is then one of `system`. Where the issuer puts a namespace before the name, as Google does
+in `sub` (`accounts.google.com:1234567890`), `impersonate.prefix` names it: the login is what follows,
+and a value of another namespace is refused. A token without the claim, or with a value that is no name of a
 user, is refused, unless `impersonate.unknown = self`. An issuer has the header or the claim, not both.
 Whoever the issuer signs such a token for gets the account's roles, so the conditions of the account
 and the issuer's audience are all that stand between a token and those roles.

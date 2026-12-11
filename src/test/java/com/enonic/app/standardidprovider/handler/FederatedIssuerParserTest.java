@@ -123,15 +123,15 @@ class FederatedIssuerParserTest
         assertNull( parse( configuration ).getFirst().impersonation() );
 
         configuration.put( "issuer.github.impersonate.header", "X-On-Behalf-Of" );
-        assertEquals( new FederatedIssuer.Impersonation( "X-On-Behalf-Of", null, FederatedIssuer.Unknown.REFUSE ),
+        assertEquals( new FederatedIssuer.Impersonation( "X-On-Behalf-Of", null, null, FederatedIssuer.Unknown.REFUSE ),
                       parse( configuration ).getFirst().impersonation() );
 
         configuration.put( "issuer.github.impersonate.unknown", "self" );
-        assertEquals( new FederatedIssuer.Impersonation( "X-On-Behalf-Of", null, FederatedIssuer.Unknown.SELF ),
+        assertEquals( new FederatedIssuer.Impersonation( "X-On-Behalf-Of", null, null, FederatedIssuer.Unknown.SELF ),
                       parse( configuration ).getFirst().impersonation() );
 
         configuration.put( "issuer.github.impersonate.unknown", "refuse" );
-        assertEquals( new FederatedIssuer.Impersonation( "X-On-Behalf-Of", null, FederatedIssuer.Unknown.REFUSE ),
+        assertEquals( new FederatedIssuer.Impersonation( "X-On-Behalf-Of", null, null, FederatedIssuer.Unknown.REFUSE ),
                       parse( configuration ).getFirst().impersonation() );
 
         configuration.put( "issuer.github.impersonate.unknown", "true" );
@@ -143,15 +143,25 @@ class FederatedIssuerParserTest
     {
         final Map<String, String> configuration = github();
         configuration.put( "issuer.github.impersonate.claim", "email" );
-        assertEquals( new FederatedIssuer.Impersonation( null, "email", FederatedIssuer.Unknown.REFUSE ),
+        assertEquals( new FederatedIssuer.Impersonation( null, "email", null, FederatedIssuer.Unknown.REFUSE ),
                       parse( configuration ).getFirst().impersonation() );
 
         configuration.put( "issuer.github.impersonate.unknown", "transient" );
-        assertEquals( new FederatedIssuer.Impersonation( null, "email", FederatedIssuer.Unknown.TRANSIENT ),
+        assertEquals( new FederatedIssuer.Impersonation( null, "email", null, FederatedIssuer.Unknown.TRANSIENT ),
                       parse( configuration ).getFirst().impersonation() );
+
+        configuration.put( "issuer.github.impersonate.prefix", "accounts.google.com:" );
+        assertEquals( new FederatedIssuer.Impersonation( null, "email", "accounts.google.com:", FederatedIssuer.Unknown.TRANSIENT ),
+                      parse( configuration ).getFirst().impersonation() );
+        configuration.put( "issuer.github.impersonate.prefix", "" );
+        assertTrue( parse( configuration ).isEmpty(), "an empty prefix" );
+        configuration.remove( "issuer.github.impersonate.prefix" );
 
         configuration.put( "issuer.github.impersonate.header", "X-On-Behalf-Of" );
         assertTrue( parse( configuration ).isEmpty(), "a header and a claim" );
+        configuration.remove( "issuer.github.impersonate.claim" );
+        configuration.put( "issuer.github.impersonate.prefix", "accounts.google.com:" );
+        assertTrue( parse( configuration ).isEmpty(), "a prefix for a header" );
 
         for ( final String claim : new String[]{"", "iss", "aud", "exp", "nbf", "iat", "jti"} )
         {

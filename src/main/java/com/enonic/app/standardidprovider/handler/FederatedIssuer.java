@@ -50,9 +50,10 @@ public record FederatedIssuer(String name, String iss, JwksSource jwks, List<Str
      *
      * @param header  the header that names the user, or null when a claim does
      * @param claim   the claim that names the user, or null when a header does
+     * @param prefix  what the claim's value begins with before the login, or null when the value is a key or a login
      * @param unknown what becomes of a request that names no user with a record
      */
-    public record Impersonation(String header, String claim, Unknown unknown)
+    public record Impersonation(String header, String claim, String prefix, Unknown unknown)
     {
     }
 

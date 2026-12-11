@@ -551,6 +551,29 @@ public class JwtHandlerTest
     }
 
     @Test
+    public void testATokenNamesAUserAfterThePrefixTheIssuerExpectsAndNoOneWithoutIt()
+        throws Exception
+    {
+        configurations.put( "issuer.github.impersonate.prefix", "accounts.google.com:" );
+        actsForTheUserOfAClaim( "transient" );
+
+        assertTrue( login( tokenNaming( "accounts.google.com:1234567890" ) ) );
+        final AuthenticationInfo info = ContextAccessor.current().getLocalScope().getAttribute( AuthenticationInfo.class );
+        assertEquals( PrincipalKey.from( "user:system:1234567890" ), info.getUser().getKey() );
+        assertEquals( DEPLOYER, info.getActor() );
+        ContextAccessor.current().getLocalScope().removeAttribute( AuthenticationInfo.class.getName() );
+
+        final String[] others =
+            {"1234567890", "sts.google.com:1234567890", "accounts.google.com:", "accounts.google.com:su", "accounts.google.com:a:b",
+                "user:system:carol"};
+        for ( final String other : others )
+        {
+            assertFalse( login( tokenNaming( other ) ), other );
+            assertNull( ContextAccessor.current().getLocalScope().getAttribute( AuthenticationInfo.class ), other );
+        }
+    }
+
+    @Test
     public void testATokenNamesAUserByKeyOrByLogin()
         throws Exception
     {
