@@ -304,7 +304,7 @@ public class JwtHandler
             : byClaim ? Objects.requireNonNullElse( decodedJwt.getScalar( impersonation.claim() ), "" ) : header( impersonation.header() );
         final AuthenticationInfo forUser = named.isEmpty()
             ? null
-            : impersonate( own, namedKey( named, impersonation ), impersonation.unknown() == FederatedIssuer.Unknown.TRANSIENT );
+            : impersonate( own, namedKey( named, impersonation ), impersonation );
         if ( forUser == null && ( byClaim || !named.isEmpty() ) )
         {
             if ( impersonation.unknown() != FederatedIssuer.Unknown.SELF )
@@ -408,14 +408,15 @@ public class JwtHandler
     }
 
     /**
-     * The login of the user a request names, with the authority of the service account and the account as the actor,
-     * so the audit log says who the call was for and who made it.
+     * The login of the user a request names, with the roles and groups of the service account or the user's own, and
+     * the account as the actor, so the audit log says who the call was for and who made it.
      *
-     * @param recordless whether a user without a record is logged in all the same, and gets none
      * @return null when the key is none of a user that can be logged in
      */
-    private AuthenticationInfo impersonate( final AuthenticationInfo account, final PrincipalKey key, final boolean recordless )
+    private AuthenticationInfo impersonate( final AuthenticationInfo account, final PrincipalKey key,
+                                            final FederatedIssuer.Impersonation impersonation )
     {
+        final boolean recordless = impersonation.unknown() == FederatedIssuer.Unknown.TRANSIENT;
         if ( key == null || !key.isUser() || key.equals( PrincipalKey.ofSuperUser() ) || key.equals( PrincipalKey.ofAnonymous() ) )
         {
             return null;
@@ -429,12 +430,27 @@ public class JwtHandler
         {
             return null;
         }
+        final List<PrincipalKey> principals;
+        if ( impersonation.roles() == FederatedIssuer.Roles.ACCOUNT )
+        {
+            principals = account.getPrincipals().stream().filter( principal -> principal.isRole() || principal.isGroup() ).toList();
+        }
+        else if ( stored == null )
+        {
+            principals = List.of( RoleKeys.AUTHENTICATED, RoleKeys.EVERYONE );
+        }
+        else
+        {
+            final AuthenticationInfo own = securityServiceSupplier.get()
+                .authenticate( new VerifiedUsernameAuthToken( user.getKey().getIdProviderKey(), user.getLogin() ) );
+            if ( !own.isAuthenticated() )
+            {
+                return null;
+            }
+            principals = own.getPrincipals().stream().filter( principal -> principal.isRole() || principal.isGroup() ).toList();
+        }
         LOG.debug( "[{}] acts for [{}]", accountKey, user.getKey() );
-        return AuthenticationInfo.create()
-            .user( user )
-            .principals( account.getPrincipals().stream().filter( principal -> principal.isRole() || principal.isGroup() ).toList() )
-            .actor( accountKey )
-            .build();
+        return AuthenticationInfo.create().user( user ).principals( principals ).actor( accountKey ).build();
     }
 
     /**

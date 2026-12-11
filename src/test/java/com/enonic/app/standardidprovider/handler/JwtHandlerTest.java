@@ -721,6 +721,44 @@ public class JwtHandlerTest
     }
 
     @Test
+    public void testAUserTheAccountActsForHasTheirOwnRolesAndGroupsWhenTheIssuerSaysSo()
+        throws Exception
+    {
+        configurations.put( "issuer.github.impersonate.roles", "user" );
+        mayActForUsers();
+        final PrincipalKey editors = PrincipalKey.from( "group:enonic-cloud:editors" );
+        final User alice = User.create().key( ALICE ).displayName( "Alice" ).login( "alice" ).build();
+        Mockito.when( securityService.authenticate( Mockito.argThat(
+                token -> token instanceof VerifiedUsernameAuthToken verified && "alice".equals( verified.getUsername() ) ) ) )
+            .thenReturn( AuthenticationInfo.create().user( alice ).principals( editors, RoleKeys.AUTHENTICATED ).build() );
+
+        final AuthenticationInfo info = loginOnBehalfOf( "user:enonic-cloud:alice" );
+
+        assertEquals( ALICE, info.getUser().getKey() );
+        assertEquals( DEPLOYER, info.getActor() );
+        assertTrue( info.getPrincipals().contains( editors ) );
+        assertFalse( info.hasRole( RoleKeys.ADMIN ), "not the account's" );
+    }
+
+    @Test
+    public void testAUserWithoutARecordHasNoRolesOfTheAccountWhenTheIssuerSaysTheUsersOwn()
+        throws Exception
+    {
+        configurations.put( "issuer.github.impersonate.unknown", "transient" );
+        configurations.put( "issuer.github.impersonate.roles", "user" );
+        mayActForUsers();
+        final PrincipalKey bob = PrincipalKey.from( "user:enonic-cloud:bob" );
+        Mockito.<Optional<? extends Principal>>when( securityService.getPrincipal( bob ) ).thenReturn( Optional.empty() );
+
+        final AuthenticationInfo info = loginOnBehalfOf( "user:enonic-cloud:bob" );
+
+        assertEquals( bob, info.getUser().getKey() );
+        assertEquals( DEPLOYER, info.getActor() );
+        assertTrue( info.hasRole( RoleKeys.AUTHENTICATED ) );
+        assertFalse( info.hasRole( RoleKeys.ADMIN ) );
+    }
+
+    @Test
     public void testAnAccountCannotActForTheSuperUser()
         throws Exception
     {

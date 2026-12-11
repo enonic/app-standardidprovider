@@ -49,15 +49,31 @@ public record FederatedIssuer(String name, String iss, JwksSource jwks, List<Str
 
     /**
      * The leave of an issuer's accounts to act for a user: a request names the user, by key in a header or in a claim
-     * of its token, and is logged in as that user with the account's authority and the account as the actor.
+     * of its token, and is logged in as that user with the account as the actor.
      *
      * @param header  the header that names the user, or null when a claim does
      * @param claim   the claim that names the user, or null when a header does
      * @param prefix  what the claim's value begins with before the login, or null when the value is a key or a login
      * @param unknown what becomes of a request that names no user with a record
+     * @param roles   whose roles and groups the user is logged in with
      */
-    public record Impersonation(String header, String claim, String prefix, Unknown unknown)
+    public record Impersonation(String header, String claim, String prefix, Unknown unknown, Roles roles)
     {
+    }
+
+    /**
+     * Whose roles and groups a user a request names is logged in with.
+     */
+    public enum Roles
+    {
+        /**
+         * The account's: the user acts with the account's authority.
+         */
+        ACCOUNT,
+        /**
+         * The user's own: the account only says who the request is for. A user without a record has none.
+         */
+        USER
     }
 
     /**

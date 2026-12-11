@@ -66,6 +66,7 @@ the name, so a condition on `claims.sub` alone has that weakness.
 | `impersonate.claim` | Optional, instead of `impersonate.header`. A request is then for the user this claim of the token names. |
 | `impersonate.prefix` | Optional, with `impersonate.claim`. What the claim's value begins with before the login, such as `accounts.google.com:`. A value that begins otherwise names no one. |
 | `impersonate.unknown` | Optional, with either of the two. What becomes of a request that names a user without a record. `refuse`, the default: it is not logged in. `self`: the account acts for itself. `transient`: it is logged in as the named user, who gets no record. |
+| `impersonate.roles` | Optional, with either of the two. Whose roles and groups the named user is logged in with. `account`, the default: the account's, as below. `user`: the user's own, so the account only says who the request is for; a user without a record then has none. |
 | `aud` | The `aud` claim a token must carry. Several values are separated by commas, and one of them is enough. Optional when `audSelf` is `true`. |
 | `audSelf` | Optional, `false` by default. With `true`, a token may also be for the address the request comes to: the origin of the request and the source path of its mapping, such as `https://deploy.example.com` or `https://example.com/admin`. That is the `resource` XP's protected resource metadata names. Such a token logs in through that mapping only, for an issuer whose audience the workload chooses, such as GitHub Actions or Google Cloud Run. Use `aud` for an issuer that sets the audience itself. |
 | `tokenHeader` | Optional, `Authorization` by default, where the token is a bearer token. Another header is for a proxy on the way that keeps `Authorization` to itself: the issuer's tokens are then read from that header alone, as the bare token. A token there that matches no account is logged at debug level only, as a proxy may put one on every user's request. |
@@ -130,7 +131,7 @@ user.console.roles = role:system.admin
 
 A request of `console`, an account of that issuer, with `X-On-Behalf-Of: user:myidp:alice` is
 logged in as that user, with the roles and groups of `console` and none of her own, and `console`
-recorded as the actor, so the audit log says who the call was for and who made it. The user may belong to any id provider. When the header
+recorded as the actor. With `impersonate.roles = user` she has her own roles and groups instead, and none of `console`'s, so the audit log says who the call was for and who made it. The user may belong to any id provider. When the header
 is absent, the account acts for itself. When it holds no key of a user who can log in, the request
 is not logged in, unless `impersonate.unknown = self`: the account then acts for itself. `su` and `anonymous`
 are never acted for, and the header cannot be `Authorization` or the `tokenHeader`. Every account of
