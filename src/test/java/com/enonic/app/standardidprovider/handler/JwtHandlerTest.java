@@ -149,11 +149,11 @@ public class JwtHandlerTest
         configurations.put( "issuer.github.iss", ISSUER );
         configurations.put( "issuer.github.jwksUri", JWKS_URI );
         configurations.put( "issuer.github.aud", AUDIENCE );
-        configurations.put( DEPLOYER_ACCOUNT + "issuer", "github" );
-        configurations.put( DEPLOYER_ACCOUNT + "claims.repository_id", "89012345" );
-        configurations.put( DEPLOYER_ACCOUNT + "claims.environment", "production" );
-        configurations.put( "user.reader.issuer", "github" );
-        configurations.put( "user.reader.claims.sub", "repo:acme/docs:ref:refs/heads/main" );
+        configurations.put( DEPLOYER_ACCOUNT + "trust.ci.issuer", "github" );
+        configurations.put( DEPLOYER_ACCOUNT + "trust.ci.claims.repository_id", "89012345" );
+        configurations.put( DEPLOYER_ACCOUNT + "trust.ci.claims.environment", "production" );
+        configurations.put( "user.reader.trust.ci.issuer", "github" );
+        configurations.put( "user.reader.trust.ci.claims.sub", "repo:acme/docs:ref:refs/heads/main" );
         standardProviderConfig.activate( configurations );
 
         for ( final String name : new String[]{"deployer", "reader"} )
@@ -199,10 +199,10 @@ public class JwtHandlerTest
         configurations.put( "issuer.again.iss", ISSUER );
         configurations.put( "issuer.again.jwksUri", JWKS_URI );
         configurations.put( "issuer.again.aud", AUDIENCE );
-        configurations.put( "user.admin2.issuer", "again" );
-        configurations.put( "user.admin2.claims.repository", "acme/site" );
-        configurations.put( "user.docs.issuer", "again" );
-        configurations.put( "user.docs.claims.repository", "acme/docs" );
+        configurations.put( "user.admin2.trust.ci.issuer", "again" );
+        configurations.put( "user.admin2.trust.ci.claims.repository", "acme/site" );
+        configurations.put( "user.docs.trust.ci.issuer", "again" );
+        configurations.put( "user.docs.trust.ci.claims.repository", "acme/docs" );
         trustGithub();
 
         assertFalse( login( TestHelper.generateIssuerToken( ISSUER, AUDIENCE, "repo:acme/site", production(), 300 ) ) );
@@ -217,13 +217,13 @@ public class JwtHandlerTest
     public void testATokenForTwoAccountsUnderOneBlockIsRefusedThoughAnotherBlockHasOneForIt()
         throws Exception
     {
-        configurations.put( "user.twin.issuer", "github" );
-        configurations.put( "user.twin.claims.repository_id", "89012345" );
+        configurations.put( "user.twin.trust.ci.issuer", "github" );
+        configurations.put( "user.twin.trust.ci.claims.repository_id", "89012345" );
         configurations.put( "issuer.zeta.iss", ISSUER );
         configurations.put( "issuer.zeta.jwksUri", JWKS_URI );
         configurations.put( "issuer.zeta.aud", AUDIENCE );
-        configurations.put( "user.single.issuer", "zeta" );
-        configurations.put( "user.single.claims.repository", "acme/site" );
+        configurations.put( "user.single.trust.ci.issuer", "zeta" );
+        configurations.put( "user.single.trust.ci.claims.repository", "acme/site" );
         trustGithub();
 
         assertFalse( login( TestHelper.generateIssuerToken( ISSUER, AUDIENCE, "repo:acme/site", production(), 300 ) ) );

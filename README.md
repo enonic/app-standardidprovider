@@ -37,15 +37,15 @@ issuer.github.aud = https://xp.example.com
 
 # An administrator for the jobs of one repository that run in its "production" environment.
 # The repository is named by its id, which no other repository can ever get.
-user.deployer.issuer = github
-user.deployer.claims.repository_id = 89012345
-user.deployer.claims.environment = production
+user.deployer.trust.site.issuer = github
+user.deployer.trust.site.claims.repository_id = 89012345
+user.deployer.trust.site.claims.environment = production
 user.deployer.roles = role:system.admin
 
 # A user without roles of its own for the jobs of another repository that run on its main branch.
-user.reader.issuer = github
-user.reader.claims.repository_id = 89012399
-user.reader.claims.ref = refs/heads/main
+user.reader.trust.main.issuer = github
+user.reader.trust.main.claims.repository_id = 89012399
+user.reader.trust.main.claims.ref = refs/heads/main
 ```
 
 Name a repository by `repository_id`, and an owner by `repository_owner_id`, not by name: a deleted or
@@ -77,9 +77,8 @@ A `user` block lists an account. `deployer` is the login of the user, `user:syst
 
 | Setting | Value |
 |---|---|
-| `issuer` | The name of the issuer whose tokens log the account in. |
-| `claims.<claim>` | A claim such a token must carry with this value, `claims.sub` for its subject. An account needs at least one. |
-| `trust.<name>.issuer`, `trust.<name>.claims.<claim>` | Optional. Another issuer, or another set of claims, that logs the account in, as `issuer` and `claims` do. `<name>` takes letters, digits, `_` and `-`. An account may have several, with or without `issuer` and `claims`. |
+| `trust.<name>.issuer` | The name of an issuer whose tokens log the account in. `<name>` names the trust and takes letters, digits, `_` and `-`. An account needs at least one trust. |
+| `trust.<name>.claims.<claim>` | A claim a token of that issuer must carry with this value, `claims.sub` for its subject. A trust needs at least one. |
 | `roles` | Optional. The roles the account is given, separated by commas, such as `role:system.admin`, whichever of its trusts logs it in. |
 
 ```properties
@@ -124,8 +123,8 @@ issuer.cluster.aud = https://xp.example.com
 issuer.cluster.impersonate.header = X-On-Behalf-Of
 
 # The service, by the name the cluster gives its service account.
-user.console.issuer = cluster
-user.console.claims.sub = system:serviceaccount:console:console-api
+user.console.trust.cluster.issuer = cluster
+user.console.trust.cluster.claims.sub = system:serviceaccount:console:console-api
 user.console.roles = role:system.admin
 ```
 
@@ -156,8 +155,8 @@ issuer.iap.impersonate.unknown = transient
 
 # Whoever the proxy lets through, of the organisation's own domain only, with the roles of an operator.
 # Who that is, is decided by the access policy of the backend service: grant it to a group, not to everyone.
-user.operators.issuer = iap
-user.operators.claims.hd = example.com
+user.operators.trust.iap.issuer = iap
+user.operators.trust.iap.claims.hd = example.com
 user.operators.roles = role:system.admin, role:system.admin.login
 ```
 

@@ -169,16 +169,15 @@ final class FederatedIssuerParser
     }
 
     /**
-     * A trust of a user: its own name, empty for the one of {@code issuer} and {@code claims} at the top of the block,
-     * and the name of its issuer.
+     * A trust of a user: its own name and the name of its issuer.
      */
     private record Trust(String name, String issuer)
     {
     }
 
     /**
-     * The trusts of a user, each as an account of its issuer: one by the {@code issuer} and {@code claims} at the top
-     * of the block, and one by each {@code trust.<name>} in it. The roles are the user's, whichever trust logs it in.
+     * The trusts of a user, each {@code trust.<name>} of its block as an account of its issuer. The roles are the
+     * user's, whichever trust logs it in.
      */
     private static Map<Trust, FederatedIssuer.Account> trusts( final String name, final Map<String, String> properties )
     {
@@ -196,12 +195,12 @@ final class FederatedIssuerParser
                 check( NAME.matcher( trust ).matches(), "trust [" + trust + "] holds other than letters, digits, dashes and underscores" );
                 trusts.computeIfAbsent( trust, any -> new TreeMap<>() ).put( rest.substring( dot + 1 ), value );
             }
-            else if ( !"roles".equals( key ) )
+            else
             {
-                trusts.computeIfAbsent( "", any -> new TreeMap<>() ).put( key, value );
+                check( "roles".equals( key ), "[" + key + "] is not a setting" );
             }
         } );
-        check( !trusts.isEmpty(), "it names no issuer" );
+        check( !trusts.isEmpty(), "it has no trust" );
 
         final List<PrincipalKey> roles = properties.containsKey( "roles" ) ? Stream.of( properties.get( "roles" ).split( "," ) )
             .map( String::trim )
@@ -210,7 +209,7 @@ final class FederatedIssuerParser
 
         final Map<Trust, FederatedIssuer.Account> accounts = new LinkedHashMap<>();
         trusts.forEach( ( trust, settings ) -> {
-            final String where = trust.isEmpty() ? "" : "trust [" + trust + "]: ";
+            final String where = "trust [" + trust + "]: ";
             final Map<String, String> claims = new TreeMap<>();
             settings.forEach( ( key, value ) -> {
                 if ( key.startsWith( "claims." ) )
