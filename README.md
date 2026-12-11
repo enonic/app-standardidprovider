@@ -30,18 +30,27 @@ issuer's token: the configuration lists the issuers and the accounts, and each a
 its first token.
 
 ```properties
+# GitHub Actions as an issuer. Only tokens asked for this XP, by its address as the audience, are accepted.
 issuer.github.iss = https://token.actions.githubusercontent.com
 issuer.github.jwksUri = https://token.actions.githubusercontent.com/.well-known/jwks
 issuer.github.aud = https://xp.example.com
 
+# An administrator for the jobs of one repository that run in its "production" environment.
+# The repository is named by its id, which no other repository can ever get.
 user.deployer.issuer = github
 user.deployer.claims.repository_id = 89012345
 user.deployer.claims.environment = production
 user.deployer.roles = role:system.admin
 
+# A user without roles of its own for the jobs of another repository that run on its main branch.
 user.reader.issuer = github
-user.reader.claims.sub = repo:acme/docs:ref:refs/heads/main
+user.reader.claims.repository_id = 89012399
+user.reader.claims.ref = refs/heads/main
 ```
+
+Name a repository by `repository_id`, and an owner by `repository_owner_id`, not by name: a deleted or
+renamed repository's name can be taken by someone else, its id cannot. The `sub` claim of GitHub holds
+the name, so a condition on `claims.sub` alone has that weakness.
 
 ### Issuers
 
@@ -90,12 +99,24 @@ the log. An account whose issuer is ignored or not defined is ignored too.
 ### Acting for a user
 
 ```properties
-issuer.github.impersonate.header = X-On-Behalf-Of
+# An issuer of its own for the one service that acts for users, so that no other account gets the leave.
+# Here the service runs in a Kubernetes cluster, whose keys are read with the files the cluster mounts.
+issuer.cluster.iss = https://kubernetes.default.svc.cluster.local
+issuer.cluster.jwksUri = https://kubernetes.default.svc/openid/v1/jwks
+issuer.cluster.caCertPath = /var/run/secrets/kubernetes.io/serviceaccount/ca.crt
+issuer.cluster.bearerTokenPath = /var/run/secrets/kubernetes.io/serviceaccount/token
+issuer.cluster.aud = https://xp.example.com
+issuer.cluster.impersonate.header = X-On-Behalf-Of
+
+# The service, by the name the cluster gives its service account.
+user.console.issuer = cluster
+user.console.claims.sub = system:serviceaccount:console:console-api
+user.console.roles = role:system.admin
 ```
 
-A request of `deployer`, an account of that issuer, with `X-On-Behalf-Of: user:myidp:alice` is
-logged in as that user, with the roles and groups of `deployer` and none of her own, and `deployer` recorded as the actor, so the audit
-log says who the call was for and who made it. The user may belong to any id provider. When the header
+A request of `console`, an account of that issuer, with `X-On-Behalf-Of: user:myidp:alice` is
+logged in as that user, with the roles and groups of `console` and none of her own, and `console`
+recorded as the actor, so the audit log says who the call was for and who made it. The user may belong to any id provider. When the header
 is absent, the account acts for itself. When it holds no key of a user who can log in, the request
 is not logged in, unless `impersonate.unknown = self`: the account then acts for itself. `su` and `anonymous`
 are never acted for, and the header cannot be `Authorization` or the `tokenHeader`. Every account of
@@ -109,6 +130,8 @@ A disabled user is refused whatever the setting.
 #### The user in the token
 
 ```properties
+# Google's Identity-Aware Proxy as an issuer. The audience is the one backend service in front of this XP,
+# so that a token the proxy signed for another backend, with another access policy, is refused.
 issuer.iap.iss = https://cloud.google.com/iap
 issuer.iap.jwksUri = https://www.gstatic.com/iap/verify/public_key-jwk
 issuer.iap.aud = /projects/123456789/global/backendServices/987654321
@@ -116,6 +139,8 @@ issuer.iap.tokenHeader = x-goog-iap-jwt-assertion
 issuer.iap.impersonate.claim = email
 issuer.iap.impersonate.unknown = transient
 
+# Whoever the proxy lets through, of the organisation's own domain only, with the roles of an operator.
+# Who that is, is decided by the access policy of the backend service: grant it to a group, not to everyone.
 user.operators.issuer = iap
 user.operators.claims.hd = example.com
 user.operators.roles = role:system.admin, role:system.admin.login
@@ -132,7 +157,8 @@ and the issuer's audience are all that stand between a token and those roles.
 
 ### GitHub Actions
 
-A job asks for a token with the audience and sends it as a bearer token:
+A job asks for a token with the audience and sends it as a bearer token. The job's permission
+`id-token: write` is what lets it ask:
 
 ```yaml
 permissions:
@@ -144,5 +170,5 @@ steps:
       curl -sS -H "Authorization: Bearer $TOKEN" https://xp.example.com/api/...
 ```
 
-Prefer `repository_id` and `repository_owner_id` to names in conditions: a deleted repository's name
-can be taken by someone else, its id cannot.
+The token is short-lived and good for this XP only. Do not print it, and do not send it anywhere
+else.
