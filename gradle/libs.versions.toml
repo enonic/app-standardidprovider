@@ -1,12 +1,13 @@
 [versions]
-java-jwt = "4.6.2"
+jackson = "2.23.0"
+checkstyle = "14.3.0"
 junit-bom = "6.1.3"
 mockito-bom = "5.25.0"
 mustache = "3.0.0"
 static = "3.0.0"
 
 [libraries]
-java-jwt = { module = "com.auth0:java-jwt", version.ref = "java-jwt" }
+jackson-databind = { module = "com.fasterxml.jackson.core:jackson-databind", version.ref = "jackson" }
 junit-bom = { module = "org.junit:junit-bom", version.ref = "junit-bom" }
 lib-mustache = { module = "com.enonic.lib:lib-mustache", version.ref = "mustache" }
 lib-static = { module = "com.enonic.lib:lib-static", version.ref = "static" }

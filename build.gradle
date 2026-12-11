@@ -1,6 +1,7 @@
 plugins {
     id 'java'
     id 'jacoco'
+    id 'checkstyle'
     id 'maven-publish'
     id 'com.enonic.defaults' version '2.1.7'
     id 'com.enonic.xp.app'
@@ -39,7 +40,8 @@ dependencies {
     include "com.enonic.xp:lib-portal:${xpVersion}"
     include libs.lib.mustache
     include libs.lib.static
-    include libs.java.jwt
+    compileOnly libs.jackson.databind
+    testImplementation libs.jackson.databind
 
     testImplementation "com.enonic.xp:testing:${xpVersion}"
     testImplementation(platform(libs.junit.bom))
@@ -108,6 +110,16 @@ test {
     useJUnitPlatform()
     systemProperty 'java.awt.headless', 'true'
     jvmArgs '-XX:TieredStopAtLevel=1'
+}
+
+checkstyle {
+    toolVersion = libs.versions.checkstyle.get()
+    configFile = file( 'checkstyle.xml' )
+    maxWarnings = 0
+}
+
+tasks.withType( Checkstyle ).configureEach {
+    classpath = files()
 }
 
 jacocoTestReport {

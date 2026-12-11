@@ -1,5 +1,6 @@
 package com.enonic.app.standardidprovider.handler;
 
+import java.util.List;
 import java.util.Map;
 import java.util.function.Function;
 
@@ -33,11 +34,14 @@ public class StandardProviderConfigServiceImpl
 
     private volatile Map<String, String> configuration;
 
+    private volatile List<FederatedIssuer> issuers = List.of();
+
     @Activate
     @Modified
     public void activate( final Map<String, String> configuration )
     {
         this.configuration = configuration;
+        this.issuers = FederatedIssuerParser.parse( configuration );
     }
 
     @Override
@@ -74,6 +78,12 @@ public class StandardProviderConfigServiceImpl
     public long getAutologinJwtLifetimeSeconds( final String idProviderKey )
     {
         return getProperty( AUTOLOGIN_JWT_MAX_LIFETIME_CONFIG, idProviderKey, DEFAULT_JWT_LIFETIME, Long::parseLong );
+    }
+
+    @Override
+    public List<FederatedIssuer> getServiceAccountIssuers()
+    {
+        return issuers;
     }
 
     private <T> T getProperty( String propertyKey, String idProviderKey, T defaultValue, Function<String, T> converter )

@@ -10,8 +10,6 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.mockito.Mockito;
 
-import com.auth0.jwt.JWT;
-
 import com.enonic.xp.portal.PortalRequest;
 import com.enonic.xp.portal.PortalRequestAccessor;
 import com.enonic.xp.security.IdProvider;
@@ -52,7 +50,7 @@ public class JwtVerifierServiceTest
         String jwtToken = TestHelper.generateJwtToken( 50, this.clock );
 
         IllegalStateException exception = assertThrows( IllegalStateException.class,
-                                                        () -> jwtVerifierService.verify( JWT.decode( jwtToken ), RSAKeyHelper.getPublicKey(
+                                                        () -> jwtVerifierService.verify( Jwt.parse( jwtToken ), RSAKeyHelper.getPublicKey(
                                                             TestHelper.ENCODED_PUBLIC_KEY ) ) );
 
         assertEquals( "Expiration time is greater than issued time by more than 30 seconds", exception.getMessage() );
@@ -68,7 +66,7 @@ public class JwtVerifierServiceTest
         String jwtToken = TestHelper.generateJwtToken( 30, this.clock );
 
         assertDoesNotThrow(
-            () -> jwtVerifierService.verify( JWT.decode( jwtToken ), RSAKeyHelper.getPublicKey( TestHelper.ENCODED_PUBLIC_KEY ) ) );
+            () -> jwtVerifierService.verify( Jwt.parse( jwtToken ), RSAKeyHelper.getPublicKey( TestHelper.ENCODED_PUBLIC_KEY ) ) );
     }
 
 }
