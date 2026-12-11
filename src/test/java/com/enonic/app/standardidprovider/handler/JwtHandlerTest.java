@@ -278,7 +278,8 @@ public class JwtHandlerTest
         trustGithub();
         comesThrough( "deploy.example.com", 443, "/admin" );
 
-        assertTrue( login( TestHelper.generateIssuerToken( ISSUER, "https://deploy.example.com/admin", "repo:acme/site", production(), 300 ) ) );
+        assertTrue(
+            login( TestHelper.generateIssuerToken( ISSUER, "https://deploy.example.com/admin", "repo:acme/site", production(), 300 ) ) );
         assertTrue( login( TestHelper.generateIssuerToken( ISSUER, AUDIENCE, "repo:acme/site", production(), 300 ) ),
                     "the audiences listed still apply" );
         assertFalse( login( TestHelper.generateIssuerToken( ISSUER, "https://deploy.example.com", "repo:acme/site", production(), 300 ) ),
@@ -288,7 +289,8 @@ public class JwtHandlerTest
         assertFalse(
             login( TestHelper.generateIssuerToken( ISSUER, "https://deploy.example.com/admin", "repo:acme/site", production(), 300 ) ),
             "a token for another mapping" );
-        assertTrue( login( TestHelper.generateIssuerToken( ISSUER, "https://other.example.com:8443", "repo:acme/site", production(), 300 ) ),
+        assertTrue(
+            login( TestHelper.generateIssuerToken( ISSUER, "https://other.example.com:8443", "repo:acme/site", production(), 300 ) ),
                     "the root mapping on a port of its own" );
     }
 
@@ -311,7 +313,8 @@ public class JwtHandlerTest
         configurations.put( DEPLOYER_ACCOUNT + "trust.docs.claims.repository", "acme/docs" );
         trustGithub();
 
-        assertTrue( login( TestHelper.generateIssuerToken( ISSUER, AUDIENCE, "repo:acme/docs", Map.of( "repository", "acme/docs" ), 300 ) ) );
+        final Map<String, Object> docs = Map.of( "repository", "acme/docs" );
+        assertTrue( login( TestHelper.generateIssuerToken( ISSUER, AUDIENCE, "repo:acme/docs", docs, 300 ) ) );
         assertEquals( "deployer", loggedInAs() );
     }
 

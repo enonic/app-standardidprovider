@@ -48,8 +48,8 @@ final class FederatedIssuerParser
     private static final Set<String> UNIDENTIFYING_CLAIMS = Set.of( "iss", "aud", "exp", "nbf", "iat", "jti" );
 
     private static final Set<String> ISSUER_SETTINGS =
-        Set.of( "iss", "jwksUri", "caCertPath", "bearerTokenPath", "aud", "audSelf", "tokenHeader", "impersonate.header", "impersonate.claim",
-                "impersonate.prefix", "impersonate.unknown" );
+        Set.of( "iss", "jwksUri", "caCertPath", "bearerTokenPath", "aud", "audSelf", "tokenHeader", "impersonate.header",
+                "impersonate.claim", "impersonate.prefix", "impersonate.unknown" );
 
     private static final Map<String, FederatedIssuer.Unknown> UNKNOWN =
         Map.of( "refuse", FederatedIssuer.Unknown.REFUSE, "self", FederatedIssuer.Unknown.SELF, "transient",
