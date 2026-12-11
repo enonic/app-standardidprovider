@@ -48,7 +48,7 @@ final class FederatedIssuerParser
     private static final Set<String> UNIDENTIFYING_CLAIMS = Set.of( "iss", "aud", "exp", "nbf", "iat", "jti" );
 
     private static final Set<String> ISSUER_SETTINGS =
-        Set.of( "iss", "jwksUri", "caCertPath", "bearerTokenPath", "aud", "audSelf", "tokenHeader", "impersonate.header",
+        Set.of( "iss", "jwksUri", "caCertPath", "bearerTokenPath", "aud", "tokenHeader", "impersonate.header",
                 "impersonate.claim", "impersonate.prefix", "impersonate.unknown", "impersonate.roles" );
 
     private static final Map<String, FederatedIssuer.Unknown> UNKNOWN =
@@ -100,8 +100,7 @@ final class FederatedIssuerParser
 
         return issuers.values()
             .stream()
-            .map( issuer -> new FederatedIssuer( issuer.name(), issuer.iss(), issuer.jwks(), issuer.aud(), issuer.audSelf(),
-                                                 issuer.tokenHeader(),
+            .map( issuer -> new FederatedIssuer( issuer.name(), issuer.iss(), issuer.jwks(), issuer.aud(), issuer.tokenHeader(),
                                                  issuer.impersonation(),
                                                  accounts.getOrDefault( issuer.name(), List.of() ) ) )
             .toList();
@@ -138,10 +137,6 @@ final class FederatedIssuerParser
         final JwksSource jwks = new JwksSource( jwksUri, path( properties, "caCertPath" ), path( properties, "bearerTokenPath" ) );
         final List<String> aud =
             Stream.of( properties.getOrDefault( "aud", "" ).split( "," ) ).map( String::trim ).filter( value -> !value.isEmpty() ).toList();
-        final String self = properties.get( "audSelf" );
-        check( self == null || "true".equals( self ) || "false".equals( self ), "audSelf is neither true nor false" );
-        final boolean audSelf = "true".equals( self );
-        check( !aud.isEmpty() || audSelf, "aud is not set and audSelf is not true" );
 
         final String header = properties.get( "tokenHeader" );
         final String tokenHeader = "authorization".equalsIgnoreCase( header ) ? null : header;
@@ -172,7 +167,7 @@ final class FederatedIssuerParser
         final FederatedIssuer.Impersonation impersonation =
             impersonates ? new FederatedIssuer.Impersonation( impersonateHeader, impersonateClaim, prefix, whenUnknown, whose ) : null;
 
-        return new FederatedIssuer( name, iss, jwks, aud, audSelf, tokenHeader, impersonation, List.of() );
+        return new FederatedIssuer( name, iss, jwks, aud, tokenHeader, impersonation, List.of() );
     }
 
     /**

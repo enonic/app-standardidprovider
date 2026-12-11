@@ -271,10 +271,9 @@ public class JwtHandlerTest
     }
 
     @Test
-    public void testIssuerTokenForTheAddressOfTheMappingTheRequestComesThroughLogsInWhenTheIssuerSaysSo()
+    public void testIssuerTokenForTheAddressOfTheMappingTheRequestComesThroughLogsIn()
         throws Exception
     {
-        configurations.put( "issuer.github.audSelf", "true" );
         trustGithub();
         comesThrough( "deploy.example.com", 443, "/admin" );
 
@@ -292,17 +291,6 @@ public class JwtHandlerTest
         assertTrue(
             login( TestHelper.generateIssuerToken( ISSUER, "https://other.example.com:8443", "repo:acme/site", production(), 300 ) ),
                     "the root mapping on a port of its own" );
-    }
-
-    @Test
-    public void testIssuerTokenForTheAddressOfTheMappingIsRefusedUnlessTheIssuerSaysSo()
-        throws Exception
-    {
-        trustGithub();
-        comesThrough( "deploy.example.com", 443, "/" );
-
-        assertFalse( login( TestHelper.generateIssuerToken( ISSUER, "https://deploy.example.com", "repo:acme/site", production(), 300 ) ) );
-        verify( securityService, never() ).authenticate( Mockito.any() );
     }
 
     @Test

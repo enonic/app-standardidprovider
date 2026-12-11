@@ -272,7 +272,9 @@ public class JwtHandler
         {
             return "the token is not the issuer's";
         }
-        final String self = issuer.audSelf() ? selfAudience() : null;
+        // The address XP tells clients to ask a token for is this XP's, whichever mapping it names, so a token for it
+        // is meant for this XP. Which mapping a user may enter is the mapping's to say.
+        final String self = selfAudience();
         if ( decodedJwt.getAudience().stream().noneMatch( aud -> issuer.aud().contains( aud ) || aud.equals( self ) ) )
         {
             return "the token is for another audience";

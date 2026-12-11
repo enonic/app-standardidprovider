@@ -12,15 +12,14 @@ import com.enonic.xp.security.PrincipalKey;
  * @param name     the name the configuration gives the issuer
  * @param iss      the {@code iss} claim its tokens carry
  * @param jwks     where its signing keys are read
- * @param aud      the audiences a token may be for, besides the mapping's own when {@code audSelf}
- * @param audSelf  whether a token may be for the address of the mapping the request comes through: its origin and the
- *                 mapping's source path
+ * @param aud      the audiences a token may be for besides the address of the mapping the request comes through, the
+ *                 one XP names the mapping's resource by, which it may always be for
  * @param tokenHeader the header its tokens arrive in, or null when they arrive as a bearer token in {@code Authorization}
  * @param impersonation how a request of one of its accounts names a user to act for, or null when its accounts act
  *                 for themselves only
  * @param accounts the service accounts that name the issuer
  */
-public record FederatedIssuer(String name, String iss, JwksSource jwks, List<String> aud, boolean audSelf, String tokenHeader,
+public record FederatedIssuer(String name, String iss, JwksSource jwks, List<String> aud, String tokenHeader,
                               Impersonation impersonation, List<Account> accounts)
 {
     public FederatedIssuer

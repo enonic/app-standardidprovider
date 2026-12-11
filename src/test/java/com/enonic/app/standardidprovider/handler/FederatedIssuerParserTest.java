@@ -11,7 +11,6 @@ import org.junit.jupiter.api.Test;
 import com.enonic.xp.security.PrincipalKey;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -195,8 +194,6 @@ class FederatedIssuerParserTest
         assertNoIssuer( "issuer.github.caCertPath", "" );
         assertNoIssuer( "issuer.github.bearerTokenPath", "../token" );
         assertNoIssuer( "issuer.github.iss", null );
-        assertNoIssuer( "issuer.github.aud", null );
-        assertNoIssuer( "issuer.github.aud", " , " );
         assertNoIssuer( "issuer.github.flow", "github" );
         assertNoIssuer( "issuer.github.tokenHeader", "X Token" );
         assertNoIssuer( "issuer.github.tokenHeader", "" );
@@ -236,18 +233,11 @@ class FederatedIssuerParserTest
     }
 
     @Test
-    void an_issuer_that_takes_the_address_a_request_comes_to_as_audience()
+    void an_issuer_with_no_audience_but_the_address_of_the_mapping()
     {
-        assertFalse( parse( github() ).getFirst().audSelf() );
-
-        final Map<String, String> configuration = with( "issuer.github.audSelf", "true" );
-        assertTrue( parse( configuration ).getFirst().audSelf() );
-        configuration.remove( "issuer.github.aud" );
-        assertEquals( List.of(), parse( configuration ).getFirst().aud(), "no other audience" );
-
-        configuration.put( "issuer.github.audSelf", "false" );
-        assertTrue( parse( configuration ).isEmpty(), "no audience at all" );
-        assertNoIssuer( "issuer.github.audSelf", "yes" );
+        final Map<String, String> configuration = with( "issuer.github.aud", null );
+        assertEquals( List.of(), parse( configuration ).getFirst().aud() );
+        assertNoIssuer( "issuer.github.audSelf", "true" );
     }
 
     @Test

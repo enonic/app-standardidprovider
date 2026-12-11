@@ -33,7 +33,6 @@ its first token.
 # GitHub Actions as an issuer. Only tokens asked for this XP, by its address as the audience, are accepted.
 issuer.github.iss = https://token.actions.githubusercontent.com
 issuer.github.jwksUri = https://token.actions.githubusercontent.com/.well-known/jwks
-issuer.github.aud = https://xp.example.com
 
 # An administrator for the jobs of one repository that run in its "production" environment.
 # The repository is named by its id, which no other repository can ever get.
@@ -67,8 +66,7 @@ the name, so a condition on `claims.sub` alone has that weakness.
 | `impersonate.prefix` | Optional, with `impersonate.claim`. What the claim's value begins with before the login, such as `accounts.google.com:`. A value that begins otherwise names no one. |
 | `impersonate.unknown` | Optional, with either of the two. What becomes of a request that names a user without a record. `refuse`, the default: it is not logged in. `self`: the account acts for itself. `transient`: it is logged in as the named user, who gets no record. |
 | `impersonate.roles` | Optional, with either of the two. Whose roles and groups the named user is logged in with. `account`, the default: the account's, as below. `user`: the user's own, so the account only says who the request is for; a user without a record then has none. |
-| `aud` | The `aud` claim a token must carry. Several values are separated by commas, and one of them is enough. Optional when `audSelf` is `true`. |
-| `audSelf` | Optional, `false` by default. With `true`, a token may also be for the address the request comes to: the origin of the request and the source path of its mapping, such as `https://deploy.example.com` or `https://example.com/admin`. That is the `resource` XP's protected resource metadata names. Such a token logs in through that mapping only, for an issuer whose audience the workload chooses, such as GitHub Actions or Google Cloud Run. Use `aud` for an issuer that sets the audience itself. |
+| `aud` | Optional. Other values of the `aud` claim a token may carry, separated by commas, for an issuer that sets the audience itself, such as a Kubernetes cluster or Google's Identity-Aware Proxy. A token may always be for the address of the mapping the request comes through: its origin and the mapping's source path, such as `https://xp.example.com` or `https://example.com/admin`, the `resource` XP's protected resource metadata names. |
 | `tokenHeader` | Optional, `Authorization` by default, where the token is a bearer token. Another header is for a proxy on the way that keeps `Authorization` to itself: the issuer's tokens are then read from that header alone, as the bare token. A token there that matches no account is logged at debug level only, as a proxy may put one on every user's request. |
 
 ### Users
@@ -187,8 +185,8 @@ steps:
       curl -sS -H "Authorization: Bearer $TOKEN" https://xp.example.com/api/...
 ```
 
-With `issuer.github.audSelf = true`, the job asks for the address it calls instead, and no `aud` needs
-listing: the token then logs in through that mapping only.
+The audience is the address the job calls, that of the mapping. A token for one mapping of this XP is
+refused on another; which users may enter a mapping is up to the mapping's `allow`, not to the token.
 
 The token is short-lived and good for this XP only. Do not print it, and do not send it anywhere
 else.
