@@ -246,6 +246,16 @@ function generateRedirectUrl() {
     return '/';
 }
 
+// The areas XP keeps for its own scopes, in the order the consent page lists them.
+const SCOPE_AREAS = ['global', 'xp', 'cms', 'app', 'iam'];
+const SCOPE_AREA_SET = new Set(SCOPE_AREAS);
+const OTHER_SCOPES = 'other';
+
+function scopeArea(id: string): string {
+    const area = id.split('.', 1)[0];
+    return SCOPE_AREA_SET.has(area) ? area : OTHER_SCOPES;
+}
+
 function generateDevicePage(req: Request, context: OAuthConsent) {
     const policy = csp()
         .strict()
@@ -297,9 +307,17 @@ function generateDevicePage(req: Request, context: OAuthConsent) {
     const requestsAdditional =
         scope.some((s) => s.granted) && scope.some((s) => !s.granted);
     const { client } = context;
-    // A required scope is granted with the request; only the others are the user's to drop.
-    const required = scope.filter((s) => s.required);
-    const optional = scope.filter((s) => !s.required);
+    // XP's own scopes are listed by the part of XP they open, the way XP names them: the part of
+    // the id before its first dot. A required scope is granted with the request; only the others
+    // are the user's to drop.
+    const groups = [...SCOPE_AREAS, OTHER_SCOPES]
+        .map((area) => ({
+            area,
+            title: phrase(`page.device.group.${area}`),
+            iconUrl: `${baseUrlPrefix}/images/scopes/${area}.svg`,
+            scopes: scope.filter((s) => scopeArea(s.id) === area)
+        }))
+        .filter((group) => group.scopes.length > 0);
 
     const view = resolve('device.html');
     const params = {
@@ -323,10 +341,9 @@ function generateDevicePage(req: Request, context: OAuthConsent) {
         clientPolicyUri: client ? client.policyUri : undefined,
         clientTosUri: client ? client.tosUri : undefined,
         unrestricted: context.unrestricted === true,
-        required,
-        optional,
-        hasRequired: required.length > 0,
-        hasOptional: optional.length > 0,
+        groups,
+        hasScopes: scope.length > 0,
+        hasOptional: scope.some((s) => !s.required),
         requestsAdditional,
         keepOne,
         audience: (context.audience || []).join(', '),
@@ -350,7 +367,6 @@ function generateDevicePage(req: Request, context: OAuthConsent) {
             wouldLikeTo: phrase('page.device.wouldLikeTo'),
             selectWhat: phrase('page.device.selectWhat'),
             canAccess: phrase('page.device.canAccess'),
-            canAlsoAccess: phrase('page.device.canAlsoAccess'),
             requestsAdditional: phrase('page.device.requestsAdditional'),
             details: phrase('page.device.details'),
             audience: phrase('page.device.audience'),

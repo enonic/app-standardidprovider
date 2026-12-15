@@ -16,12 +16,12 @@
 <body>
 <div class="login-root">
     <img class="login-background loaded" src="{{backgroundUrl}}" alt="" aria-hidden="true">
-    <main class="login-panel">
-        <div class="login-info-panel device-panel">
-            <div class="login-info-content device-content">
-                <header class="login-info-header device-header">
-                    <h1 class="login-info-title">{{installation}}</h1>
-                    <p class="login-info-version">Enonic XP</p>
+    <main class="device-stage">
+        <div class="device-card">
+            <div class="device-content">
+                <header class="device-header">
+                    <h1 class="device-installation">{{installation}}</h1>
+                    <p class="device-product">Enonic XP</p>
                 </header>
                 <div class="login-form-section">
                 {{#enter}}
@@ -42,10 +42,13 @@
                     <!-- "?" drops the query the page was opened with, so only the form decides. -->
                     <form method="post" action="?" class="login-form device-form">
                         <h2 class="login-form-title device-title">{{t.authorize}} {{app}}</h2>
-                        <p class="device-text">{{app}} {{t.wantsToAccessYour}} <strong>{{accountName}}</strong> {{t.account}}.</p>
-                        {{#accountId}}
-                        <p class="device-text device-hint">{{accountId}}</p>
-                        {{/accountId}}
+                        <p class="device-text device-lead">{{app}} {{t.wantsToAccessYour}} {{installation}} {{t.account}}.</p>
+                        <p class="device-account">
+                            <span class="device-account-name">{{accountName}}</span>
+                            {{#accountId}}
+                            <span class="device-account-id">{{accountId}}</span>
+                            {{/accountId}}
+                        </p>
                         {{#userCode}}
                         <p class="device-text device-code-line"><span class="device-hint">{{t.verificationCode}}</span><span class="device-code">{{userCode}}</span></p>
                         {{/userCode}}
@@ -55,30 +58,36 @@
                         {{#requestsAdditional}}
                         <p class="device-text device-hint">{{app}} {{t.requestsAdditional}}</p>
                         {{/requestsAdditional}}
-                        {{#hasRequired}}
-                        <div class="device-granted">
-                            <p class="device-text">{{app}} {{t.wouldLikeTo}}</p>
-                            <ul class="device-required">
-                                {{#required}}
-                                <li><span>{{title}}{{#grantedLabel}}<span class="device-scope-granted">{{grantedLabel}}</span>{{/grantedLabel}}{{#description}}<span class="device-scope-description">{{description}}</span>{{/description}}</span></li>
-                                {{/required}}
-                            </ul>
-                        </div>
-                        {{/hasRequired}}
-                        {{#hasOptional}}
+                        {{#hasScopes}}
                         <fieldset class="device-scopes">
-                            <legend class="device-text">{{t.selectWhat}} {{app}} {{#hasRequired}}{{t.canAlsoAccess}}{{/hasRequired}}{{^hasRequired}}{{t.canAccess}}{{/hasRequired}}</legend>
-                            {{#optional}}
-                            <label class="device-scope">
-                                <input type="checkbox" name="scope" value="{{id}}" checked>
-                                <span>{{title}}{{#grantedLabel}}<span class="device-scope-granted">{{grantedLabel}}</span>{{/grantedLabel}}{{#description}}<span class="device-scope-description">{{description}}</span>{{/description}}</span>
-                            </label>
-                            {{/optional}}
+                            <legend class="device-text">{{#hasOptional}}{{t.selectWhat}} {{app}} {{t.canAccess}}{{/hasOptional}}{{^hasOptional}}{{app}} {{t.wouldLikeTo}}{{/hasOptional}}</legend>
+                            {{#groups}}
+                            <section class="device-group device-group-{{area}}">
+                                <h3 class="device-group-title"><img class="device-group-icon" src="{{iconUrl}}" alt="" aria-hidden="true">{{title}}</h3>
+                                <ul class="device-group-scopes">
+                                    {{#scopes}}
+                                    <li>
+                                        {{#required}}
+                                        <div class="device-scope device-scope-required">
+                                            <span class="device-scope-text">{{title}}{{#grantedLabel}}<span class="device-scope-granted">{{grantedLabel}}</span>{{/grantedLabel}}{{#description}}<span class="device-scope-description">{{description}}</span>{{/description}}</span>
+                                        </div>
+                                        {{/required}}
+                                        {{^required}}
+                                        <label class="device-scope">
+                                            <span class="device-scope-text">{{title}}{{#grantedLabel}}<span class="device-scope-granted">{{grantedLabel}}</span>{{/grantedLabel}}{{#description}}<span class="device-scope-description">{{description}}</span>{{/description}}</span>
+                                            <input type="checkbox" name="scope" value="{{id}}" checked>
+                                        </label>
+                                        {{/required}}
+                                    </li>
+                                    {{/scopes}}
+                                </ul>
+                            </section>
+                            {{/groups}}
                             {{#keepOne}}
                             <p class="device-text device-keep-one" id="device-keep-one" hidden>{{t.keepOne}}</p>
                             {{/keepOne}}
                         </fieldset>
-                        {{/hasOptional}}
+                        {{/hasScopes}}
                         <details class="device-details">
                             <summary>{{t.details}}</summary>
                             <dl>
