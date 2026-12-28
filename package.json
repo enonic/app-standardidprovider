@@ -46,7 +46,7 @@
     "prettier": "^3.10.3",
     "sharp": "^0.35.6",
     "typescript": "^6.0.3",
-    "vite": "^8.4.4"
+    "vite": "^8.4.6"
   },
   "dependencies": {
     "@enonic/js-utils": "^2.1.0",
